@@ -30,7 +30,7 @@ from ..model import (
     Tokens,
     Turn,
 )
-from ..privacy import Salt, normalize_text
+from ..privacy import Hasher, normalize_text
 from .common import (
     commit_shas_from,
     gh_post_from_command,
@@ -132,7 +132,7 @@ class _Pending:
 class _Transcript:
     """Fold state while reading one transcript, in line order."""
 
-    salt: Salt
+    salt: Hasher
     entrypoint: Optional[str] = None
     session_id: Optional[str] = None
     agent_id: Optional[str] = None
@@ -295,7 +295,7 @@ def _usage(message: Dict[str, Any]) -> Optional[Tokens]:
                   get("cache_creation_input_tokens"))
 
 
-def read_transcript(path: Path, salt: Salt) -> Optional[CollectedSession]:
+def read_transcript(path: Path, salt: Hasher) -> Optional[CollectedSession]:
     t = _Transcript(salt)
     for number, line in read_json_lines(path):
         at = to_utc(line.get("timestamp"))

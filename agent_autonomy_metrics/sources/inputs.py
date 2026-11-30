@@ -11,11 +11,11 @@ from typing import List, Optional
 
 from ..classify import PLAIN_TEXT_ASK_VERSION, plain_text_ask
 from ..model import Ask, AskType, Assignment, Event, Intervention, InterventionKind, Responder
-from ..privacy import Salt, normalize_text
+from ..privacy import Hasher, normalize_text
 
 
 class InputLog:
-    def __init__(self, salt: Salt) -> None:
+    def __init__(self, salt: Hasher) -> None:
         self.salt = salt
         self.events: List[Event] = []
         self.has_assignment = False

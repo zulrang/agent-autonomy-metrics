@@ -33,7 +33,7 @@ from .model import (
     format_time,
     parse_time,
 )
-from .privacy import Salt, load_salt, repository_identity
+from .privacy import Hasher, Salt, load_salt, repository_identity
 from .sessions import summarize
 
 WATERMARK_FILE = "watermarks.json"
@@ -79,7 +79,7 @@ class CollectContext:
 
     since: datetime
     now: datetime
-    salt: Salt
+    salt: Hasher
     host_label: str
     sqlite: SqliteOptions
 

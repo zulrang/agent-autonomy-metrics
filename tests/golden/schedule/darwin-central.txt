@@ -1,4 +1,4 @@
-<!-- Daily job for host 'central-a' (central): collect, pull, merge. -->
+<!-- Daily job for host 'central-a' (central): collect, pull, merge, report. -->
 <!-- Save as ~/Library/LaunchAgents/io.github.agent-autonomy-metrics.daily.plist, then run:
      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.agent-autonomy-metrics.daily.plist -->
 <?xml version="1.0" encoding="UTF-8"?>

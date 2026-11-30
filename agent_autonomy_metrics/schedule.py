@@ -27,8 +27,8 @@ def _xml(value: str) -> str:
 def describe(config: Config) -> str:
     steps = {
         HostKind.MEMBER: "collect (the central host pulls the batches)",
-        HostKind.ISOLATED: "collect, merge (everything stays on this host)",
-        HostKind.CENTRAL: "collect, pull, merge",
+        HostKind.ISOLATED: "collect, merge, report (everything stays on this host)",
+        HostKind.CENTRAL: "collect, pull, merge, report",
     }[config.host_kind]
     return f"Daily job for host {config.host_label!r} ({config.host_kind.value}): {steps}."
 

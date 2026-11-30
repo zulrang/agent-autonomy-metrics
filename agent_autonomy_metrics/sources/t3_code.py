@@ -33,7 +33,7 @@ from ..model import (
     Turn,
     is_pr_ref,
 )
-from ..privacy import Salt, normalize_text
+from ..privacy import Hasher, normalize_text
 from .claude_code import structured_ask_text
 from .common import load_json, open_sqlite_readonly, pr_refs_in, select_rows, to_utc
 
@@ -157,7 +157,7 @@ class _Said:
     text: str
 
 
-def _plain_ask(said: _Said, salt: Salt, responder: Responder, answered_at: Optional[datetime]) -> Optional[Ask]:
+def _plain_ask(said: _Said, salt: Hasher, responder: Responder, answered_at: Optional[datetime]) -> Optional[Ask]:
     ask = plain_text_ask(said.text)
     if ask is None:
         return None
@@ -165,7 +165,7 @@ def _plain_ask(said: _Said, salt: Salt, responder: Responder, answered_at: Optio
                PLAIN_TEXT_ASK_VERSION, responder, answered_at)
 
 
-def conversation_events(inputs: List[_Input], said: List[_Said], salt: Salt) -> List[Event]:
+def conversation_events(inputs: List[_Input], said: List[_Said], salt: Hasher) -> List[Event]:
     """Assignment, interventions and plain-text asks from the thread's user and assistant messages.
 
     The first input is the Assignment. A `steer` is a steer. Any other later input answers the
@@ -193,7 +193,7 @@ def conversation_events(inputs: List[_Input], said: List[_Said], salt: Salt) -> 
     return events
 
 
-def request_events(requests: List[Dict[str, Any]], salt: Salt) -> List[Event]:
+def request_events(requests: List[Dict[str, Any]], salt: Hasher) -> List[Event]:
     """Runtime requests become asks (`user_input`) and permission requests (approvals).
     Nothing in the row says who resolved them, so the responder is unknown (ADR-0010)."""
     events: List[Event] = []

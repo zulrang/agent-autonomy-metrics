@@ -249,7 +249,7 @@ class JoinTest(T3CodeCase):
         s = session.summary
         self.assertEqual(Responder.HUMAN, s.assignment_responder, "the transcript alone says unknown")
         self.assertEqual({"steer.human": 1, "answer.human": 1, "follow_up.human": 1}, s.interventions)
-        self.assertEqual({"plain_text.unknown": 1}, s.asks, "the transcript keeps its own plain-text ask and its responder")
+        self.assertEqual({"plain_text.human": 1}, s.asks, "T3 Code's answer says who answered the transcript's plain-text ask")
         self.assertEqual(("example-org/example-repo#31",), session.pr_refs)
 
 

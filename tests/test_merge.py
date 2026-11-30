@@ -146,8 +146,18 @@ class CombineTest(TempDirTestCase):
             return combine(records)[0].summary
 
         metadata, counts = pair(False), pair(True)
-        if t3_events or cc_events or cc_turns:
-            self.assertEqual(metadata, counts)
+        if not (t3_events or cc_events or cc_turns):
+            return
+
+        def plain_total(summary):
+            return sum(n for k, n in summary.asks.items() if k.startswith("plain_text."))
+
+        # Without events, counts-only can't learn who answered a transcript's plain-text
+        # ask from T3 Code's next input, so only its plain-text ask total must agree.
+        from dataclasses import replace as swap
+        strip = lambda s: swap(s, asks={k: n for k, n in s.asks.items() if not k.startswith("plain_text.")})
+        self.assertEqual(strip(metadata), strip(counts))
+        self.assertEqual(plain_total(metadata), plain_total(counts))
     def test_join_prefers_the_transcripts_permission_decisions(self):
         t3_perm = PermissionRequest(utc(2026, 11, 1, 9, 10), "command", PermissionOutcome.APPROVED,
                                     Responder.UNKNOWN, utc(2026, 11, 1, 9, 11))
@@ -158,6 +168,25 @@ class CombineTest(TempDirTestCase):
         self.assertEqual([cc_perm], [e for e in joined.events if isinstance(e, PermissionRequest)])
         [alone] = combine([thread, session("cc-1")])
         self.assertEqual([t3_perm], [e for e in alone.events if isinstance(e, PermissionRequest)])
+
+    def test_a_plain_text_ask_takes_the_first_t3_input_that_can_resolve_its_stop(self):
+        ask = Ask(utc(2026, 11, 1, 9, 10), AskType.PLAIN_TEXT, H, 40, 1, Responder.UNKNOWN, None)
+
+        def joined(*t3_inputs):
+            records = [session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"),
+                               events=[Assignment(utc(2026, 11, 1, 9, 10), Responder.ORCHESTRATOR), *t3_inputs]),
+                       session("cc-1", events=[ask])]
+            [s] = combine(records)
+            [a] = [e for e in s.events if isinstance(e, Ask)]
+            return a.responder, a.answered_at
+
+        steer = Intervention(utc(2026, 11, 1, 9, 11), InterventionKind.STEER, Responder.ORCHESTRATOR)
+        answer = Intervention(utc(2026, 11, 1, 9, 20), InterventionKind.ANSWER, Responder.HUMAN)
+        self.assertEqual((Responder.HUMAN, utc(2026, 11, 1, 9, 20)), joined(steer, answer),
+                         "a same-time Assignment and a steer resolve no Stop, so the later answer counts")
+        interrupt = Intervention(utc(2026, 11, 1, 9, 12), InterventionKind.INTERRUPT, Responder.HUMAN)
+        self.assertEqual((Responder.UNKNOWN, None), joined(interrupt, answer),
+                         "an interrupt means the agent ran again, so something unrecorded resolved the ask")
 
     def test_continuation_sits_in_its_parents_tree_as_a_root(self):
         parent = session("h-1", SourceKind.HERMES)

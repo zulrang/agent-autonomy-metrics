@@ -32,7 +32,7 @@ from ..model import (
     Tokens,
     Turn,
 )
-from ..privacy import Salt, normalize_text
+from ..privacy import Hasher, normalize_text
 from .common import (
     commit_shas_from,
     gh_post_from_command,
@@ -260,7 +260,7 @@ class _Call:
 
 @dataclass
 class _Fold:
-    salt: Salt
+    salt: Hasher
     responder: Responder
     events: List[Event] = field(default_factory=list)
     turns: List[Turn] = field(default_factory=list)
@@ -496,7 +496,7 @@ def _role(root: Dict[str, Any], rows: Dict[str, Dict[str, Any]], root_of: Dict[s
 
 
 def _build(chain: List[Dict[str, Any]], messages: List[Message], compactions: int, role: Tuple[Any, ...],
-           salt: Salt, started: datetime, ended: datetime) -> CollectedSession:
+           salt: Hasher, started: datetime, ended: datetime) -> CollectedSession:
     root = chain[0]
     fold = _Fold(salt, input_responder(root))
     for message in messages:
