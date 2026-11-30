@@ -137,3 +137,40 @@ The reader runs only `gh api graphql` read queries (ADR-0007) and produces PR re
 | No such reply, thread resolved | `dismissed`. |
 | No such reply, thread unresolved | `open`. |
 | `gh` missing, non-zero exit, or GraphQL errors | The source fails for the run and the batch records the error type. |
+
+## Hermes Agent
+
+Fixtures: `tests/fixtures/hermes/default.sql` (profile `default`, every case below), `work.sql` (profile `work`: the same tables with reversed column order and extra unused columns, to pin selection by column name) and `legacy.sql` (an older schema without `rewind_count`, `message_uid`, `created_source`, `git_repo_root`). Each script builds a throwaway SQLite database at test time. Goldens: `tests/golden/hermes/default.json`, `default-counts-only.json`, `work.json`, `work-as-default.json`, `legacy.json`. The config entry's `label` is the profile and becomes `source_label`.
+
+Window: a Session is kept when its `started_at`, its `ended_at` or any of its message timestamps (epoch seconds, normalized to UTC) is at or after the run's start. A folded chain (below) counts as one Session.
+
+| Evidence | Becomes |
+| --- | --- |
+| One `sessions` row | One Session. `id` is its native ID. |
+| `parent_session_id` set and `source = 'subagent'` | Role `delegate`, parent = the parent's ID in the same profile (ADR-0023). Its Assignment is `orchestrator`. |
+| `parent_session_id` set, not `subagent`, sharing a cli/tui/desktop/acp or chat-platform value (in `created_source` or `source`) with the parent | Role `root` with `continues` pointing at the parent (ADR-0032). |
+| `parent_session_id` set, anything else | Role `unknown`, parent kept. |
+| Parent `end_reason = 'compression'` and a child with the same source (the earliest one; not marked `_branched_from` or `_reset_from` in `model_config`) | The older rotation form of compression: the child is folded into the parent's Session. One Session with the first row's ID, one more segment per row, messages concatenated and counted once. Tokens and cost are summed over the rows, `end_reason` is the last row's. A delegate of a folded row names the first row as its parent. |
+| Messages with `compacted = 1` (`active = 0`) | In-place compaction: one more segment per summary row (`_compressed_summary = 1`), at least one. Summary rows are not inputs. |
+| Rows sharing a `message_uid` in one Session | One message. The `active = 1` copy wins, else the earliest row. A database without `message_uid` is not deduplicated. |
+| `active = 0` and `compacted = 0` rows (rewound) | Kept: the turn happened. |
+| Input responder | `created_source` first, then `source`, ignoring unrecognized values: `cli`, `tui`, `desktop`, `gui`, `acp` and the chat platforms (`telegram`, `discord`, `slack`, ...) → `human`; `cron`, `scheduled`, `batch`, `webhook` → `automated`; `subagent` → `orchestrator`. `local`, `oneshot`, `tool`, `kanban`, `api-server` and anything else → `unknown`. |
+| First `user` message | The Assignment, with the input responder. |
+| Later `user` message | An `answer` after a plain-text ask, else a `follow_up`, with the input responder. Hermes records no steering, so there is no `steer`. |
+| Tool-result text `[Command interrupted]`, `[Tool execution cancelled`, a message starting `Operation interrupted:`, or an assistant row whose `display_metadata` has `interrupted: true` | An `interrupt` with responder `unknown`: the public code does not say whether a person or the agent's own watchdog raised it. It does not end the turn, because the agent keeps running to its Stop. |
+| `clarify` call (also inside a deferred `tool_call`) and its result | A structured Ask hashing each question with its `choices`. Result `status: answered` → the input responder, `answered_at` = result time, plus an `answer` Intervention that starts a new turn; `skipped` or `unanswered` → responder `unknown`, unanswered, the turn goes on. A call with no result is an unanswered Ask. |
+| Last assistant message without tool calls before each Stop | A plain-text Ask when `classify.plain_text_ask` says so. |
+| Tool result containing `Command required approval (...) and was approved by the user` | A permission request: approved, `human`. |
+| Tool result containing `BLOCKED: User denied` | Denied, `human`. |
+| Any other `BLOCKED:` (timed out, transport failed, background task) | Outcome `unknown`, responder `unknown`. |
+| `Command was flagged (...) and auto-approved by ...` | Approved. `automated` for an allowlist entry or an earlier saved or session approval, `unknown` for smart approval. |
+| `pending_approval` results | Not recorded: the decision shows up in the rerun. |
+| Permission `tool` | The tool-result row's `tool_name`; when that is `tool_call` or empty and the assistant call held one inner call, the inner call's name. Only the `approval`, `error` and `message` fields of a JSON result are searched, not the command's `output`. |
+| Tool-result rows | Counted per turn (`tool_name` is the only per-call evidence; `sessions.tool_names` is a hash of the tool list). |
+| `actual_cost_usd`, else `estimated_cost_usd` | The Session's cost: a lifetime total (ADR-0026). |
+| `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` | Tokens. `reasoning_tokens` has no field. |
+| `git_repo_root`, else `cwd`; `git_branch` | Repository identity and branch hash. `HEAD` is not a branch. |
+| PR URLs in any message; a `terminal` call posting with `gh`; git output in a `terminal` result | PR refs, GitHub posts, commit SHAs. |
+| Errors | Always 0: the schema has no error flag. |
+
+Not verified against real Hermes data (public source only): that `source = 'local'` with no `created_source` never carries a person, so it maps to `unknown`; that a rotation child starts with its own zero counters, so summing cost and tokens along the chain does not double count; that a deferred call's tool-result row keeps `tool_name = 'tool_call'` or the inner name (both are handled); the wording of `outcome` values for `clarify`; and the end of a delegate's `user` message being the orchestrator's task. Rotation children are recognized by `end_reason = 'compression'` and source equality, since the current Hermes compresses in place.
