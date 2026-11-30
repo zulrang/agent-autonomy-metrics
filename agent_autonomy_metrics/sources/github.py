@@ -40,6 +40,7 @@ _AGENT_ID_RE = re.compile(r"^[a-z0-9-]+$")
 
 SEARCH_QUERY = """query($q: String!, $after: String) {
   search(query: $q, type: ISSUE, first: %d, after: $after) {
+    issueCount
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest { number repository { nameWithOwner } } }
   }
@@ -49,7 +50,7 @@ _COMMENT_FIELDS = "databaseId createdAt body author { __typename }"
 DETAIL_FRAGMENT = """fragment PrFields on PullRequest {
   number state createdAt closedAt mergedAt headRefName headRefOid
   comments(first: %(n)d) { pageInfo { hasNextPage } nodes { %(c)s } }
-  reviews(first: %(n)d) { pageInfo { hasNextPage } nodes { databaseId createdAt state body author { __typename } } }
+  reviews(first: %(n)d) { pageInfo { hasNextPage } nodes { databaseId createdAt submittedAt state body author { __typename } } }
   reviewThreads(first: %(n)d) { pageInfo { hasNextPage } nodes { isResolved
     comments(first: %(n)d) { pageInfo { hasNextPage } nodes { %(c)s } } } }
 }""" % {"n": NESTED, "c": _COMMENT_FIELDS}
@@ -104,15 +105,22 @@ def allowed(repository: str, owners: Sequence[str]) -> bool:
     return any(entry.lower() in (owner, repository.lower()) for entry in owners)
 
 
-def list_prs(runner: Runner, owners: Sequence[str], since: datetime) -> List[Tuple[str, int]]:
+SEARCH_RESULT_CAP = 1000  # GitHub search returns at most this many results per query
+
+
+def list_prs(runner: Runner, owners: Sequence[str], since: datetime,
+             truncated: Optional[List[str]] = None) -> List[Tuple[str, int]]:
     found: Dict[Tuple[str, int], None] = {}
     for q in search_strings(owners, since):
         after = None
+        total = 0
         while True:
             variables = {"q": q}
             if after:
                 variables["after"] = after
             search = graphql(runner, SEARCH_QUERY, variables).get("search") or {}
+            if isinstance(search.get("issueCount"), int):
+                total = search["issueCount"]
             for node in search.get("nodes") or []:
                 repo = ((node or {}).get("repository") or {}).get("nameWithOwner")
                 number = (node or {}).get("number")
@@ -123,6 +131,8 @@ def list_prs(runner: Runner, owners: Sequence[str], since: datetime) -> List[Tup
             if not info.get("hasNextPage") or not info.get("endCursor"):
                 break
             after = info["endCursor"]
+        if total > SEARCH_RESULT_CAP and truncated is not None:
+            truncated.append(f"search '{q}' matched {total} PRs; GitHub returns only {SEARCH_RESULT_CAP}")
     return sorted(found)
 
 
@@ -242,8 +252,12 @@ def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
     for c in _nodes(node.get("comments"), truncated, where + " comments"):
         add(_comment(c, CommentKind.ISSUE_COMMENT))
     for r in _nodes(node.get("reviews"), truncated, where + " reviews"):
+        if r.get("state") == "PENDING":
+            continue  # a draft review is not posted yet
         if r.get("state") == "APPROVED" or (r.get("body") or "").strip():
-            add(_comment(r, CommentKind.REVIEW, review_state=r.get("state")))
+            # A review is posted when submitted; createdAt is when its draft started.
+            posted = dict(r, createdAt=r.get("submittedAt") or r.get("createdAt"))
+            add(_comment(posted, CommentKind.REVIEW, review_state=r.get("state")))
     findings: Dict[str, Finding] = {}
     for thread in _nodes(node.get("reviewThreads"), truncated, where + " threads"):
         thread_comments = _nodes(thread.get("comments"), truncated, where + " thread comments")
@@ -270,14 +284,14 @@ def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
 def read_with(source: SourceConfig, ctx: CollectContext, runner: Runner) -> SourceResult:
     truncated: List[str] = []
     prs = []
-    for repository, node in fetch_details(runner, list_prs(runner, source.owners, ctx.since)):
+    for repository, node in fetch_details(runner, list_prs(runner, source.owners, ctx.since, truncated)):
         record = pr_record(repository, node, ctx, truncated)
         if record is not None:
             prs.append(record)
     if truncated:
         # Connections are bounded at NESTED items; later items are not read (docs/extraction.md).
-        print(f"github: {len(truncated)} connections hold more than {NESTED} items and were truncated",
-              file=sys.stderr)
+        print(f"github: {len(truncated)} lists were cut short: nested connections hold more than {NESTED} "
+              f"items, or a search matched more than {SEARCH_RESULT_CAP} PRs", file=sys.stderr)
     return SourceResult(prs=tuple(prs))
 
 

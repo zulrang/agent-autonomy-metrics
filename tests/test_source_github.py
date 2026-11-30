@@ -292,5 +292,23 @@ class BugbotRegressionTest(unittest.TestCase):
                          "first seen when it was first reported; fixed if any thread fixed it")
 
 
+    def test_a_review_is_timed_when_submitted_and_pending_reviews_are_left_out(self):
+        submitted = dict(self.comment(5, "Looks good", "2026-11-20T09:00:00Z"), state="APPROVED",
+                         submittedAt="2026-11-20T15:00:00Z")
+        pending = dict(self.comment(6, "draft notes", "2026-11-20T09:30:00Z"), state="PENDING", submittedAt=None)
+        record = github.pr_record("example-org/example-repo", self.node(reviews=[submitted, pending]), self.ctx(), [])
+        self.assertEqual([("5", datetime(2026, 11, 20, 15, tzinfo=timezone.utc))],
+                         [(c.comment_id, c.created_at) for c in record.comments])
+
+    def test_a_search_past_the_1000_result_cap_is_reported(self):
+        page = {"data": {"search": {"issueCount": 1500, "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                    "nodes": [{"number": 1, "repository": {"nameWithOwner": "example-org/a"}}]}}}
+        truncated = []
+        github.list_prs(lambda argv: json.dumps(page), ["example-org"], datetime(2026, 11, 1, tzinfo=timezone.utc),
+                        truncated)
+        self.assertEqual(2, len(truncated), "both searches for the owner hit the cap")
+        self.assertIn("1500", truncated[0])
+
+
 if __name__ == "__main__":
     unittest.main()
