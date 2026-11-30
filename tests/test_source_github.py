@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from agent_autonomy_metrics.collect import CollectContext, CollectedSession
 from agent_autonomy_metrics.collect import to_record
+from agent_autonomy_metrics.config import SqliteOptions
 from agent_autonomy_metrics.merge import Snapshot, build_database
 from agent_autonomy_metrics.model import (
     CommentKind,
@@ -139,9 +140,9 @@ class GithubExtractionTest(GithubTestCase):
     def test_search_reads_updated_and_open_prs_per_entry(self):
         searches = {args[5].split("=", 1)[1] for args in self.fake.calls if len(args) > 4 and args[4] == "-f"
                     and args[5].startswith("q=")}
-        self.assertEqual({"is:pr user:example-org updated:>=2026-11-01T00:00:00.000Z",
+        self.assertEqual({"is:pr user:example-org updated:>=2026-11-01T00:00:00+00:00",
                           "is:pr is:open user:example-org",
-                          "is:pr repo:example-user/side-repo updated:>=2026-11-01T00:00:00.000Z",
+                          "is:pr repo:example-user/side-repo updated:>=2026-11-01T00:00:00+00:00",
                           "is:pr is:open repo:example-user/side-repo"}, searches)
 
 
@@ -250,14 +251,16 @@ class GithubEndToEndTest(GithubTestCase):
         self.assertEqual((None, None, None), attr["7001"], "bot comments are not attributed")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class BugbotRegressionTest(unittest.TestCase):
+    @given(st.datetimes(min_value=datetime(2000, 1, 1), max_value=datetime(2099, 1, 1), timezones=st.just(timezone.utc)))
+    def test_search_dates_use_the_documented_github_syntax(self, since):
+        [updated, _] = github.search_strings(["example-org"], since)
+        stamp = updated.rsplit(">=", 1)[1]
+        self.assertRegex(stamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$")
+        self.assertLessEqual(datetime.fromisoformat(stamp), since, "rounding never starts the window late")
+
     def ctx(self):
-        from agent_autonomy_metrics.collect import CollectContext
-        from agent_autonomy_metrics.config import SqliteOptions
         now = datetime(2026, 11, 29, tzinfo=timezone.utc)
         return CollectContext(now, now, FIXED_SALT, "central-a", SqliteOptions())
 
@@ -287,3 +290,7 @@ class BugbotRegressionTest(unittest.TestCase):
         self.assertEqual(("fixed", datetime(2026, 11, 20, 10, tzinfo=timezone.utc)),
                          (finding.outcome.value, finding.created_at),
                          "first seen when it was first reported; fixed if any thread fixed it")
+
+
+if __name__ == "__main__":
+    unittest.main()

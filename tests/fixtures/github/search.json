@@ -28,7 +28,7 @@
    }
   }
  },
- "is:pr repo:example-user/side-repo updated:>=2026-11-01T00:00:00.000Z|": {
+ "is:pr repo:example-user/side-repo updated:>=2026-11-01T00:00:00+00:00|": {
   "data": {
    "search": {
     "nodes": [
@@ -46,7 +46,7 @@
    }
   }
  },
- "is:pr user:example-org updated:>=2026-11-01T00:00:00.000Z|": {
+ "is:pr user:example-org updated:>=2026-11-01T00:00:00+00:00|": {
   "data": {
    "search": {
     "nodes": [
@@ -76,7 +76,7 @@
    }
   }
  },
- "is:pr user:example-org updated:>=2026-11-01T00:00:00.000Z|cursor-1": {
+ "is:pr user:example-org updated:>=2026-11-01T00:00:00+00:00|cursor-1": {
   "data": {
    "search": {
     "nodes": [

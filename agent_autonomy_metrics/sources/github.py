@@ -9,7 +9,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from ..collect import CollectContext, SourceResult
@@ -22,7 +22,6 @@ from ..model import (
     PrRecord,
     PrState,
     Severity,
-    format_time,
 )
 from .common import to_utc
 
@@ -84,12 +83,18 @@ def graphql(runner: Runner, query: str, variables: Optional[Dict[str, str]] = No
 # --- listing --------------------------------------------------------------
 
 
+def search_date(moment: datetime) -> str:
+    """GitHub's documented search date syntax, `YYYY-MM-DDTHH:MM:SS+00:00`.
+    Dropping the fraction rounds down, so the window never starts late."""
+    return moment.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+
+
 def search_strings(owners: Sequence[str], since: datetime) -> List[str]:
     """Per allowlist entry: PRs updated since the window start, and every open PR (ADR-0021)."""
     out = []
     for entry in owners:
         qualifier = ("repo:" if "/" in entry else "user:") + entry
-        out.append(f"is:pr {qualifier} updated:>={format_time(since)}")
+        out.append(f"is:pr {qualifier} updated:>={search_date(since)}")
         out.append(f"is:pr is:open {qualifier}")
     return out
 

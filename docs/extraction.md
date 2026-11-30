@@ -122,7 +122,7 @@ The reader runs only `gh api graphql` read queries (ADR-0007) and produces PR re
 | Evidence | Becomes |
 | --- | --- |
 | Config `owners` entry `owner` / `owner/repo` | Search qualifier `user:owner` / `repo:owner/repo`. A result outside the allowlist is dropped (ADR-0031). |
-| Per entry: an `updated:>=<since>` search, plus an `is:open` search | The PRs to read: those updated in the window and every open PR (ADR-0021). Paginated 100 at a time. |
+| Per entry: an `updated:>=<since>` search (`YYYY-MM-DDTHH:MM:SS+00:00`, GitHub's documented syntax, rounded down to the second), plus an `is:open` search | The PRs to read: those updated in the window and every open PR (ADR-0021). Paginated 100 at a time. |
 | The PRs found, 20 per aliased query | One PR record each. Nested lists are read 100 at a time; items past 100 in one list are not read, and a note goes to stderr (unverified against real PRs). |
 | `state` OPEN / MERGED / CLOSED | `open` / `merged` / `closed`, with `createdAt`, `closedAt`, `mergedAt`. |
 | `headRefName`, `headRefOid` | Branch hash, and the lowercase head SHA. |
