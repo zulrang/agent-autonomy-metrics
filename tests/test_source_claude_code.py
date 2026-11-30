@@ -87,7 +87,7 @@ class ClaudeCodeExtractionTest(unittest.TestCase):
         self.assertEqual(("example-org/example-repo#12",), tuple(sorted(set(self.s.pr_refs))))
         self.assertEqual(("1a2b3c4",), self.s.commit_shas)
         [post] = self.s.gh_posts
-        self.assertEqual(("example-org/example-repo#12", ("555001",)), (post.pr, post.refs))
+        self.assertEqual(("example-org/example-repo#12", ("issue_comment:555001",)), (post.pr, post.refs))
 
     def test_tokens_dedupe_streamed_message_parts_and_cost_sums(self):
         self.assertEqual((300, 60, 1000, 50), (self.s.tokens.input, self.s.tokens.output, self.s.tokens.cache_read,

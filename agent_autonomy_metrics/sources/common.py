@@ -182,7 +182,8 @@ def load_json(text: Any) -> Any:
 # --- evidence in text -------------------------------------------------------
 
 PR_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/(\d+)(?!\d)")
-COMMENT_REF_RE = re.compile(r"#(?:issuecomment-|discussion_r|pullrequestreview-)(\d+)(?!\d)")
+COMMENT_REF_RE = re.compile(r"#(issuecomment-|discussion_r|pullrequestreview-)(\d+)(?!\d)")
+_REF_KIND = {"issuecomment-": "issue_comment", "discussion_r": "review_comment", "pullrequestreview-": "review"}
 _GH_POST_RE = re.compile(
     r"\bgh\s+(?:pr\s+(?:comment|review)|issue\s+comment|api\b[^\n]*?(?:/comments|/reviews|/replies|graphql))",
     re.IGNORECASE)
@@ -198,7 +199,8 @@ def pr_refs_in(text: str) -> List[str]:
 
 
 def comment_refs_in(text: str) -> Tuple[str, ...]:
-    return tuple(dict.fromkeys(COMMENT_REF_RE.findall(text)))
+    """Comment and review refs in posting-call output, as `<comment kind>:<id>`."""
+    return tuple(dict.fromkeys(f"{_REF_KIND[kind]}:{number}" for kind, number in COMMENT_REF_RE.findall(text)))
 
 
 def gh_post_from_command(command: str, result_text: str, at: datetime,
