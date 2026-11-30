@@ -351,3 +351,20 @@ class HermesPropertyTest(HermesCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RotationSurfaceTest(unittest.TestCase):
+    surfaces = st.sampled_from([None, "", "cli", "tui", "desktop"])
+
+    @given(st.sampled_from(["cli", "local", "telegram"]), surfaces, st.sampled_from(["cli", "local", "telegram"]),
+           surfaces)
+    def test_the_surface_check_is_symmetric(self, source_a, created_a, source_b, created_b):
+        a = {"source": source_a, "created_source": created_a}
+        b = {"source": source_b, "created_source": created_b}
+        self.assertEqual(hermes._same_surface(a, b), hermes._same_surface(b, a))
+
+    def test_a_parent_without_created_source_still_folds_a_child_that_has_one(self):
+        self.assertTrue(hermes._same_surface({"source": "local", "created_source": "cli"},
+                                             {"source": "local", "created_source": None}))
+        self.assertFalse(hermes._same_surface({"source": "local", "created_source": "cli"},
+                                              {"source": "local", "created_source": "tui"}))

@@ -448,8 +448,13 @@ def _rotation_children(rows: Dict[str, Dict[str, Any]]) -> Dict[str, str]:
 
 
 def _same_surface(child: Dict[str, Any], parent: Dict[str, Any]) -> bool:
+    """Same `source`, and `created_source` agrees wherever both rows have one.
+    Older rows lack `created_source`, so a missing one on either side never
+    blocks the match."""
     child_created = child.get("created_source") or ""
-    return child.get("source") == parent.get("source") and child_created in ((parent.get("created_source") or ""), "")
+    parent_created = parent.get("created_source") or ""
+    return (child.get("source") == parent.get("source")
+            and (not child_created or not parent_created or child_created == parent_created))
 
 
 def _marked_not_rotation(row: Dict[str, Any]) -> bool:
