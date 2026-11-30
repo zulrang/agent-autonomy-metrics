@@ -23,7 +23,7 @@ Medians are the usual median. p90 is the nearest-rank 90th percentile, so it is 
 
 Within one Session tree, events and turns from all its Sessions are read in time order.
 
-- A run starts at a human input: the tree's first Assignment when a human gave it, or a human Intervention.
+- A run starts at a human input: the tree's first Assignment when a human gave it, or a human Intervention. A steer starts a run when none is open, but resolves no Stop.
 - A run ends at the next Stop that only a human resolved:
   - before a human `answer` or `follow_up`, or a later human Assignment (a resumed or forked conversation, ADR-0032): the end of the last turn before that input;
   - at a human permission decision: the time of the request;

@@ -44,6 +44,15 @@ class AutonomousRunTest(unittest.TestCase):
                          "an interrupt ends the run without adding an empty one")
         self.assertEqual([180.0], [w.seconds for w in waits], "the wait after the interrupt is the human's")
 
+    def test_a_human_steer_starts_a_run_when_none_is_open(self):
+        events = [ev(0, "assignment", responder="orchestrator"), ev(5, "intervention", "steer")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 10)])
+        self.assertEqual([(at(5), at(10))], [(r.started_at, r.ended_at) for r in runs])
+        self.assertEqual([], waits, "a steer resolves no Stop, so it adds no wait")
+        events = [ev(0, "assignment"), ev(3, "intervention", "interrupt"), ev(4, "intervention", "steer")]
+        runs, _ = runs_and_waits("t", events, [turn(0, 3), turn(4, 9)])
+        self.assertEqual([(at(0), at(3)), (at(4), at(9))], [(r.started_at, r.ended_at) for r in runs])
+
     def test_a_turn_split_by_a_mid_turn_stop_counts_once(self):
         events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=5)]
         runs, _ = runs_and_waits("t", events, [turn(0, 10, 4)])

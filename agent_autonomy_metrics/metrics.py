@@ -282,7 +282,7 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
     """Split a Session tree into autonomous runs and the human waits between them.
 
     A run starts at a human input: the first human Assignment or a human
-    Intervention. It ends at the next Stop that only a human resolved:
+    Intervention, a steer included when no run is open. It ends at the next Stop that only a human resolved:
     - before a human answer or follow-up, or a later human Assignment such as
       a resumed conversation: at the end of the last turn before that input;
     - at a human permission decision: at the request;
@@ -326,6 +326,8 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
             if start is not None:
                 close(start, e.at)
             start = None
+        elif e.kind == "intervention" and start is None:
+            start, started_once = e.at, True  # a human steer resolves no Stop but starts a run
         elif e.kind == "permission_request":
             stop_and_resume(e.at, e.resolved_at or e.at)
     if start is not None:
