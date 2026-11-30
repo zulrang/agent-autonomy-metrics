@@ -100,3 +100,34 @@ class CursorTimestampTest(unittest.TestCase):
             when.strftime("%A, %b"), when.day, when.year, when.strftime("%I:%M %p").lstrip("0"))
         got = cursor_agent.tag_time(text)
         self.assertEqual(when.replace(second=0, microsecond=0, tzinfo=timezone.utc), got)
+
+
+class CursorLocaleTest(unittest.TestCase):
+    """Tag times are English whatever the process locale is."""
+
+    def test_tags_parse_under_a_non_english_time_locale(self):
+        import _strptime
+        from unittest import mock
+        german = _strptime.LocaleTime()
+        german.f_month = ["", "januar", "februar", "märz", "april", "mai", "juni", "juli", "august",
+                          "september", "oktober", "november", "dezember"]
+        german.a_month = ["", "jan", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez"]
+        german.f_weekday = ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag"]
+        german.a_weekday = ["mo", "di", "mi", "do", "fr", "sa", "so"]
+        german.am_pm = ["", ""]
+        with mock.patch.object(_strptime, "_TimeRE_cache", _strptime.TimeRE(german)), \
+                mock.patch.object(_strptime, "_regex_cache", {}):
+            got = cursor_agent.tag_time("<timestamp>Thursday, Jul 23, 2026, 11:20 PM</timestamp>")
+        self.assertEqual(datetime(2026, 7, 23, 23, 20, tzinfo=timezone.utc), got)
+
+    @given(st.datetimes(min_value=datetime(2000, 1, 1), max_value=datetime(2099, 12, 31)), st.booleans())
+    def test_every_english_tag_round_trips(self, moment, full_month):
+        months = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                  "October", "November", "December"]
+        days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        month = months[moment.month - 1] if full_month else months[moment.month - 1][:3]
+        hour = moment.hour % 12 or 12
+        tag = (f"<timestamp>{days[moment.weekday()]}, {month} {moment.day}, {moment.year}, "
+               f"{hour}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}</timestamp>")
+        expected = moment.replace(second=0, microsecond=0, tzinfo=timezone.utc)
+        self.assertEqual(expected, cursor_agent.tag_time(tag))

@@ -24,21 +24,35 @@ from .common import long_path, modified_since, pr_refs_in, read_json_lines, to_u
 from .inputs import InputLog
 
 _TIMESTAMP_RE = re.compile(r"<timestamp>(.*?)</timestamp>", re.DOTALL)
-_TIMESTAMP_FORMATS = ("%A, %b %d, %Y, %I:%M %p", "%A, %B %d, %Y, %I:%M %p", "%A, %b %d, %Y %I:%M %p")
+_MONTHS = {name[:3]: number for number, name in enumerate(
+    ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+     "november", "december"), start=1)}
+_TAG_RE = re.compile(r"^(?:[A-Za-z]+,\s*)?([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4}),?\s+(\d{1,2}):(\d{2})\s*([AaPp][Mm])$")
 
 
 def tag_time(text: str) -> Optional[datetime]:
-    """The `<timestamp>` tag in user text. It carries no zone, so it is read as UTC."""
+    """The `<timestamp>` tag in user text, such as `Thursday, Jul 23, 2026, 11:20 PM`.
+
+    Parsed with English names directly, not `strptime`, whose month, weekday
+    and AM/PM names follow the process locale. It carries no zone, so it is
+    read as UTC.
+    """
     match = _TIMESTAMP_RE.search(text)
     if match is None:
         return None
     value = " ".join(match.group(1).split())
-    for form in _TIMESTAMP_FORMATS:
-        try:
-            return datetime.strptime(value, form).replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-    return to_utc(value)
+    parts = _TAG_RE.match(value)
+    if parts is None:
+        return to_utc(value)
+    month = _MONTHS.get(parts.group(1).lower()[:3])
+    hour, minute = int(parts.group(4)), int(parts.group(5))
+    if month is None or not 1 <= hour <= 12:
+        return None
+    hour = hour % 12 + (12 if parts.group(6).lower() == "pm" else 0)
+    try:
+        return datetime(int(parts.group(3)), month, int(parts.group(2)), hour, minute, tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 def _blocks(line: Dict[str, Any]) -> List[Dict[str, Any]]:
