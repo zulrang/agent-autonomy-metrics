@@ -66,6 +66,17 @@ class AutonomousRunTest(unittest.TestCase):
         self.assertEqual([300.0, 600.0], [w.seconds for w in waits],
                          "the agent yielded at once after the follow-up at 10, so the second wait starts at 10")
 
+    def test_input_typed_while_a_permission_prompt_is_open_never_rewinds_the_run(self):
+        events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=8),
+                  ev(6, "intervention", "follow_up")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 5), turn(8, 12)])
+        starts = [r.started_at for r in runs]
+        self.assertEqual(sorted(starts), starts)
+        for earlier, later in zip(runs, runs[1:]):
+            self.assertLessEqual(earlier.ended_at, later.started_at)
+        self.assertTrue(all(w.resolved_at >= w.stopped_at for w in waits))
+        self.assertEqual(at(8), runs[-1].started_at, "work resumes when the permission is decided")
+
     def test_a_turn_split_by_a_mid_turn_stop_counts_once(self):
         events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=5)]
         runs, _ = runs_and_waits("t", events, [turn(0, 10, 4)])
@@ -91,13 +102,14 @@ class AutonomousRunTest(unittest.TestCase):
         self.assertEqual([1439 * 60.0], [w.seconds for w in waits])
 
     @given(st.lists(st.tuples(st.integers(0, 500), st.sampled_from(
-        ["answer", "follow_up", "interrupt", "steer", "perm"]), st.sampled_from(["human", "orchestrator"])),
-        max_size=12), st.lists(st.tuples(st.integers(0, 500), st.integers(0, 30)), max_size=12))
+        ["answer", "follow_up", "interrupt", "steer", "perm"]), st.sampled_from(["human", "orchestrator"]),
+        st.integers(0, 60)), max_size=12), st.lists(st.tuples(st.integers(0, 500), st.integers(0, 30)), max_size=12))
     def test_runs_and_waits_never_overlap_and_active_time_fits_in_wall_time(self, raw_events, raw_turns):
         events = [ev(0, "assignment")]
-        for minute, kind, responder in sorted(raw_events):
+        for minute, kind, responder, decision_delay in sorted(raw_events):
             if kind == "perm":
-                events.append(ev(minute, "permission_request", "approved", responder=responder, resolved=minute + 1))
+                events.append(ev(minute, "permission_request", "approved", responder=responder,
+                                 resolved=minute + decision_delay))
             else:
                 events.append(ev(minute, "intervention", kind, responder=responder))
         turns = [turn(s, s + d) for s, d in sorted(raw_turns)]

@@ -313,8 +313,9 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
         if start is not None:
             stopped_at = max(stopped_at, start)  # the agent can't yield before the run it ends began
             close(start, stopped_at)
-        waits.append(Wait(tree_key, stopped_at, max(stopped_at, resolved_at)))
-        start = resolved_at
+        resumed_at = max(stopped_at, resolved_at)  # input typed while a prompt is open waits for the decision
+        waits.append(Wait(tree_key, stopped_at, resumed_at))
+        start = resumed_at
 
     def last_turn_end(before: datetime) -> datetime:
         """The end of the last turn that started before this input; a turn the input
