@@ -310,5 +310,13 @@ class BugbotRegressionTest(unittest.TestCase):
         self.assertIn("1500", truncated[0])
 
 
+    def test_draft_review_thread_comments_are_left_out(self):
+        posted = dict(self.comment(8, "inline note"), state="SUBMITTED")
+        draft = dict(self.comment(9, "unsent inline note"), state="PENDING")
+        thread = {"isResolved": False, "comments": {"nodes": [posted, draft]}}
+        record = github.pr_record("example-org/example-repo", self.node(threads=[thread]), self.ctx(), [])
+        self.assertEqual(["8"], [c.comment_id for c in record.comments])
+
+
 if __name__ == "__main__":
     unittest.main()

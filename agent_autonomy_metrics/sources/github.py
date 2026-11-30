@@ -52,7 +52,7 @@ DETAIL_FRAGMENT = """fragment PrFields on PullRequest {
   comments(first: %(n)d) { pageInfo { hasNextPage } nodes { %(c)s } }
   reviews(first: %(n)d) { pageInfo { hasNextPage } nodes { databaseId createdAt submittedAt state body author { __typename } } }
   reviewThreads(first: %(n)d) { pageInfo { hasNextPage } nodes { isResolved
-    comments(first: %(n)d) { pageInfo { hasNextPage } nodes { %(c)s } } } }
+    comments(first: %(n)d) { pageInfo { hasNextPage } nodes { %(c)s state } } } }
 }""" % {"n": NESTED, "c": _COMMENT_FIELDS}
 
 
@@ -262,7 +262,8 @@ def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
     for thread in _nodes(node.get("reviewThreads"), truncated, where + " threads"):
         thread_comments = _nodes(thread.get("comments"), truncated, where + " thread comments")
         for c in thread_comments:
-            add(_comment(c, CommentKind.REVIEW_COMMENT))
+            if c.get("state") != "PENDING":  # an inline comment of an unsubmitted draft review
+                add(_comment(c, CommentKind.REVIEW_COMMENT))
         finding = _finding(thread, thread_comments)
         if finding is not None:
             known = findings.get(finding.bug_id)

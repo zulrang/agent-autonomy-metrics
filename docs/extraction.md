@@ -127,7 +127,7 @@ The reader runs only `gh api graphql` read queries (ADR-0007) and produces PR re
 | `state` OPEN / MERGED / CLOSED | `open` / `merged` / `closed`, with `createdAt`, `closedAt`, `mergedAt`. |
 | `headRefName`, `headRefOid` | Branch hash, and the lowercase head SHA. |
 | Issue comment | A comment of kind `issue_comment`. ID is `databaseId` (matches `#issuecomment-<id>`). A comment is identified by its kind and ID together, because each kind numbers its IDs separately. |
-| Review-thread comment | `review_comment` (`#discussion_r<id>`). |
+| Review-thread comment | `review_comment` (`#discussion_r<id>`). A `PENDING` one belongs to an unsubmitted draft review and is skipped. |
 | Review that is APPROVED or has a non-empty body | `review` with its state (`#pullrequestreview-<id>`), timed at `submittedAt` (when it was posted), else `createdAt`. Other empty reviews, and `PENDING` drafts, are skipped. |
 | Author `__typename` Bot | `author_is_bot`. Logins and bodies are never kept. |
 | Body has `<!-- BUGBOT_REVIEW -->` or `<!-- BUGBOT_BUG_ID:` | `is_bugbot`, whoever the author is. |
