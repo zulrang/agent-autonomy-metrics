@@ -9,6 +9,7 @@ Each host runs a stdlib-only Python collector (Python 3.9+) that reads local age
 - Terms: [`GLOSSARY.md`](GLOSSARY.md)
 - Setup and commands: [`docs/setup.md`](docs/setup.md)
 - Batch and store format: [`docs/record-format.md`](docs/record-format.md)
+- How each source becomes events: [`docs/extraction.md`](docs/extraction.md)
 - Source format notes: [`docs/sources.md`](docs/sources.md)
 - Left out of v1: [`docs/deferred.md`](docs/deferred.md)
 

@@ -14,12 +14,15 @@ from .merge import merge
 from .model import SourceKind
 from .privacy import SALT_FILE, SaltMissing
 from .pull import pull_all
+from .sources import claude_code
 from .schedule import describe, runner_path, snippet
 
 DB_NAME = "merged.sqlite"
 
 # Explicit wiring: each source kind maps to the function that reads it.
-READERS: Dict[SourceKind, SourceReader] = {}
+READERS: Dict[SourceKind, SourceReader] = {
+    SourceKind.CLAUDE_CODE: claude_code.read,
+}
 
 
 def default_db(config: Config) -> Path:
