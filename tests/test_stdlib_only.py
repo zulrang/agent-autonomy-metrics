@@ -7,7 +7,8 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "agent_autonomy_metrics"
-STDLIB = Path(sysconfig.get_paths()["stdlib"]).resolve()
+BASES = {Path(sys.base_prefix).resolve(), Path(sys.base_exec_prefix).resolve(),
+         Path(sysconfig.get_paths()["stdlib"]).resolve()}
 
 
 def top_level_imports(path: Path):
@@ -29,7 +30,8 @@ def is_stdlib(name: str) -> bool:
     if spec.origin in ("built-in", "frozen"):
         return True
     origin = Path(spec.origin).resolve()
-    return STDLIB in origin.parents and "site-packages" not in origin.parts
+    third_party = {"site-packages", "dist-packages"} & set(origin.parts)
+    return not third_party and any(base in origin.parents for base in BASES)
 
 
 class StdlibOnlyTest(unittest.TestCase):
