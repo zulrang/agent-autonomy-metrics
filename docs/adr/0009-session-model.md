@@ -13,7 +13,7 @@ This is an exact join, not a fuzzy match. T3 Code's provider-thread payload carr
 
 ## Roles
 
-_Superseded by ADR-0023._
+_Superseded by ADR-0023; continuations: ADR-0032._
 
 A Session's role (orchestrator, delegate, subagent, standalone, or unknown) comes only from evidence the source records: parent-session links, sidechain or subagent markers, and T3 delegation metadata. A role is never assigned by hand or inferred from names. When the evidence is missing, the role is `unknown`. This keeps roles reproducible across a full re-collection.
 

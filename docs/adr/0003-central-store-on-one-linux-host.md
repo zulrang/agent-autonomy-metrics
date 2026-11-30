@@ -5,4 +5,4 @@ status: accepted
 
 Collected data from all machines is gathered on a single Linux machine, the central host, which holds the merged store used for analysis. Other machines only collect and deliver; they do not query or aggregate across hosts.
 
-The storage format on the collectors and on the central host is a separate, open decision.
+Storage format: ADR-0019. Delivery to the central host: ADR-0020.

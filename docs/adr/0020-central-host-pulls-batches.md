@@ -1,9 +1,10 @@
 ---
-status: proposed
+status: accepted
+decided: by Roger, 2026-11-29
 ---
 # The central host pulls; collectors only write locally
 
-**Proposed, pending the owner's decision.** This changes how the destination from ADR-0002 works.
+This settles how the destination from ADR-0002 works.
 
 A collector's destination is always a local directory. On a schedule, the central host pulls each non-isolated host's batch files over SSH. The collector makes no outbound network calls, except `gh` on the one host that reads GitHub (ADR-0017).
 

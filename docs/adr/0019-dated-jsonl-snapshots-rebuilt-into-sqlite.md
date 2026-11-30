@@ -1,9 +1,8 @@
 ---
-status: proposed
+status: accepted
+decided: by Roger, 2026-11-29
 ---
 # Dated JSONL snapshot batches, rebuilt into SQLite
-
-**Proposed, pending the owner's decision.** The rest of the design does not depend on the storage format.
 
 Each collector run writes one batch file per host per date (`<host_label>/<date>.jsonl`). Re-running on the same date overwrites that file.
 

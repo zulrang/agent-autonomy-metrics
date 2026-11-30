@@ -12,6 +12,18 @@ Missing transcripts can only push agent comments into `human (inferred)`. The hu
 
 Cursor Bugbot findings are identified by their markers (`BUGBOT_REVIEW`, `BUGBOT_BUG_ID`), not by login, because the same app also authors PRs.
 
-## Recommended convention (not yet adopted)
+## Agent marker convention
 
-Agents could add a hidden marker, such as an HTML comment, to everything they post. That would make attribution exact without a cross-host join. Adopting it means changing agent instructions outside this repo, so the decision is pending with the owner. The collector will honor such a marker as evidence if one is present, but nothing in this design depends on it.
+_Accepted, decided by Roger, 2026-11-29._
+
+The marker is exactly:
+
+```
+<!-- agent-authored -->
+```
+
+- **Placement:** an agent puts the marker on its own line at the end of the body of every PR comment, review and review reply it posts, and of every PR or issue body it writes. The rule lives in the agents' own instructions, outside this repo. This project never writes to GitHub (ADR-0007).
+- **Matching:** the collector matches the exact string anywhere in the body. Matching is case-sensitive, with no pattern and no whitespace variants.
+- **Evidence:** a match attributes the item as `agent (evidence: marker)`.
+- **Absence proves nothing.** Agents may forget the marker. A comment without it falls back to transcript cross-reference, and if that finds nothing, to `human (inferred)`. The human share stays an upper bound.
+- **No back-dating:** comments from before the convention started stay `human (inferred)` unless a transcript cross-reference proves otherwise.

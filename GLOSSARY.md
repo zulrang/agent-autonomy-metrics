@@ -38,6 +38,18 @@ _Avoid_: air-gapped host, offline host, work machine
 A collector's first run, which reads up to 30 days of history that a source still holds.
 _Avoid_: import, initial sync
 
+**Batch file**:
+The file a collector writes in one run, holding snapshot records for one host and date.
+_Avoid_: dump, export, log
+
+**Snapshot record**:
+The latest known state of one Session or PR, identified by its natural key and collection time. A newer snapshot record replaces an older one whole.
+_Avoid_: row, event, delta
+
+**Repository identity**:
+How a repository is named in collected data: `owner/name` from its git remote, or else a keyed hash. Never a path.
+_Avoid_: project, repo path, workspace
+
 **Lookback**:
 The number of recent days each run collects again, because sessions and PRs may still be changing.
 _Avoid_: overlap, refresh window
@@ -81,8 +93,12 @@ A Session that started one or more delegates. It is a derived fact and can be tr
 _Avoid_: manager, coordinator
 
 **Segment**:
-One stretch of a Session between context compactions. Compaction starts a new segment, not a new Session.
-_Avoid_: split, continuation session
+One stretch of a Session between in-place context compactions. Compaction starts a new segment, not a new Session.
+_Avoid_: split, chunk
+
+**Continuation**:
+A Session that resumes or forks an earlier Session. It has a `continues` link to that Session and sits in the same Session tree.
+_Avoid_: resumed segment, branch session
 
 ### Inputs and decisions
 
@@ -155,6 +171,10 @@ _Avoid_: bot comment, bug
 **Attribution**:
 The judgment of whether a PR comment or review was posted by an agent (with the evidence type) or is inferred to be human.
 _Avoid_: authorship
+
+**Agent marker**:
+The exact string `<!-- agent-authored -->`, which agents put at the end of everything they post to GitHub, so their posts can be attributed to an agent.
+_Avoid_: signature, tag
 
 **Link method**:
 The rule that tied a PR to a Session tree: PR URL in a transcript, a matching branch, or a matching head SHA.
