@@ -144,14 +144,21 @@ def _join_summaries(provider: SessionRecord, t3: SessionRecord) -> SessionSummar
 
 
 def _answered_by_next_input(ask: Ask, inputs: List[Event]) -> Ask:
-    """The transcript can't say who answered its plain-text ask; T3 Code's next
-    input after the ask does."""
-    following = next((e for e in inputs if e.at >= ask.at), None)
-    if not isinstance(following, Intervention) or following.kind not in (InterventionKind.ANSWER,
-                                                                         InterventionKind.FOLLOW_UP):
-        return ask
-    return Ask(ask.at, ask.ask_type, ask.text_hash, ask.length, ask.classifier_version, following.responder,
-               following.at)
+    """The transcript can't say who answered its plain-text ask; T3 Code's first
+    input after it that resolves the Stop does (ADR-0010, ADR-0024).
+
+    Assignments and steers resolve no Stop and are passed over. An interrupt
+    means the agent ran again, so something unrecorded resolved the ask, and
+    the responder stays unknown.
+    """
+    for event in (e for e in inputs if e.at >= ask.at):
+        if not isinstance(event, Intervention) or event.kind is InterventionKind.STEER:
+            continue
+        if event.kind is InterventionKind.INTERRUPT:
+            return ask
+        return Ask(ask.at, ask.ask_type, ask.text_hash, ask.length, ask.classifier_version, event.responder,
+                   event.at)
+    return ask
 
 
 def _merge_pair(provider: SessionRecord, t3: SessionRecord) -> _Combined:

@@ -169,6 +169,25 @@ class CombineTest(TempDirTestCase):
         [alone] = combine([thread, session("cc-1")])
         self.assertEqual([t3_perm], [e for e in alone.events if isinstance(e, PermissionRequest)])
 
+    def test_a_plain_text_ask_takes_the_first_t3_input_that_can_resolve_its_stop(self):
+        ask = Ask(utc(2026, 11, 1, 9, 10), AskType.PLAIN_TEXT, H, 40, 1, Responder.UNKNOWN, None)
+
+        def joined(*t3_inputs):
+            records = [session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"),
+                               events=[Assignment(utc(2026, 11, 1, 9, 10), Responder.ORCHESTRATOR), *t3_inputs]),
+                       session("cc-1", events=[ask])]
+            [s] = combine(records)
+            [a] = [e for e in s.events if isinstance(e, Ask)]
+            return a.responder, a.answered_at
+
+        steer = Intervention(utc(2026, 11, 1, 9, 11), InterventionKind.STEER, Responder.ORCHESTRATOR)
+        answer = Intervention(utc(2026, 11, 1, 9, 20), InterventionKind.ANSWER, Responder.HUMAN)
+        self.assertEqual((Responder.HUMAN, utc(2026, 11, 1, 9, 20)), joined(steer, answer),
+                         "a same-time Assignment and a steer resolve no Stop, so the later answer counts")
+        interrupt = Intervention(utc(2026, 11, 1, 9, 12), InterventionKind.INTERRUPT, Responder.HUMAN)
+        self.assertEqual((Responder.UNKNOWN, None), joined(interrupt, answer),
+                         "an interrupt means the agent ran again, so something unrecorded resolved the ask")
+
     def test_continuation_sits_in_its_parents_tree_as_a_root(self):
         parent = session("h-1", SourceKind.HERMES)
         fork = session("h-2", SourceKind.HERMES, continues=ref("h-1", SourceKind.HERMES))
