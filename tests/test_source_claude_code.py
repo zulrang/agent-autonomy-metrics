@@ -151,6 +151,16 @@ class ClaudeCodeRobustnessTest(TempDirTestCase):
         self.assertEqual([InterventionKind.FOLLOW_UP, InterventionKind.FOLLOW_UP], kinds)
         self.assertEqual(3, len(s.turns))
 
+    def test_a_structured_ask_still_waiting_at_the_end_is_kept_unanswered(self):
+        path = _write(self.tmp / "s-x.jsonl", [
+            _line("user", 0, "start", promptSource="typed"),
+            _line("assistant", 1, [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion",
+                                    "input": {"questions": [{"question": "Which one?", "options": [{"label": "A"}]}]}}]),
+        ])
+        s = claude_code.read_transcript(path, FIXED_SALT)
+        [ask] = [e for e in s.events if isinstance(e, Ask)]
+        self.assertEqual((AskType.STRUCTURED, Responder.UNKNOWN, None), (ask.ask_type, ask.responder, ask.answered_at))
+
     def test_fields_of_the_wrong_type_count_as_missing(self):
         path = _write(self.tmp / "s-x.jsonl", [
             _line("user", 0, "see https://github.com/example-org/r/pull/0 and https://github.com/example-org/r/pull/012", promptSource="typed",

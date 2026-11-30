@@ -237,6 +237,13 @@ class _Transcript:
             self.touch(at)
             self.end_turn()
 
+    def keep_unanswered_asks(self) -> None:
+        """A structured ask still waiting when the transcript ends is an Ask nobody answered yet."""
+        for asked_at, text in self.open_asks.values():
+            self.events.append(Ask(asked_at, AskType.STRUCTURED, self.salt.hash_text(text),
+                                   len(normalize_text(text)), None, Responder.UNKNOWN, None))
+        self.open_asks.clear()
+
     def forget_unanswered_calls(self, message_id: str) -> None:
         """A new assistant message without a tool call means the agent moved on:
         calls still waiting will get no result (for example, the process was killed)."""
@@ -347,6 +354,7 @@ def read_transcript(path: Path, salt: Salt) -> Optional[CollectedSession]:
         return None
     t.end_turn()
     t.close_plain_ask()
+    t.keep_unanswered_asks()
     session_id = t.session_id or path.stem
     tokens = Tokens(*(sum(getattr(u, f) for u in t.usage_by_message.values())
                       for f in ("input", "output", "cache_read", "cache_write")))

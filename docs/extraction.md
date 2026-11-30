@@ -29,7 +29,7 @@ Fixture: `tests/fixtures/claude_code/basic/`. Golden: `tests/golden/claude_code/
 | Later prompt line otherwise | An `answer` or a `follow_up` (see above). |
 | Prompt text starting `[Request interrupted by user` | An `interrupt`. The responder is `human` in the CLI and `unknown` under T3. |
 | Prompt responder | From `origin.kind` (`human`, `peer` → `orchestrator`, `task-notification` → `automated`), else `turnOrigin` (`human`, `peer` → `orchestrator`, `scheduled` and `task_notification` → `automated`), else `promptSource` (`typed` and `suggestion_accepted` → `human`, `system` → `automated`). `sdk` and anything else is `unknown`. |
-| `AskUserQuestion` tool call | A structured Ask. Its tool result is the answer, `human` in the CLI and `unknown` under T3. |
+| `AskUserQuestion` tool call | A structured Ask. Its tool result is the answer, `human` in the CLI and `unknown` under T3. An ask still waiting when the transcript ends is kept, unanswered. |
 | `permissionDecision` on a tool result line | A permission request: `decision` `allow` → approved, `deny` → denied. `source` `config` → `automated`, `user_*` → `human`. The decision time is unknown, because the result line is written when the tool finishes, not when the decision was made. |
 | `toolUseResult.toolDenialKind` with no `permissionDecision` | A denied permission request, `human` when the kind names the user. |
 | `message.usage` | Tokens, counted once per `message.id` because streamed parts repeat it. |
