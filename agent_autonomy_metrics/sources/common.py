@@ -65,13 +65,16 @@ def to_utc(value: Any) -> Optional[datetime]:
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        seconds = value / 1000.0 if value > 1e11 else float(value)
-        return datetime.fromtimestamp(seconds, timezone.utc)
+        try:
+            seconds = value / 1000.0 if value > 1e11 else float(value)
+            return datetime.fromtimestamp(seconds, timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            return None  # NaN, infinity, or outside what this platform's clock can represent
     if isinstance(value, str):
         text = value.strip()
         if not text:
             return None
-        if re.fullmatch(r"\d+(\.\d+)?", text):
+        if re.fullmatch(r"-?\d+(\.\d+)?", text):
             return to_utc(float(text))
         if text.endswith("Z"):
             text = text[:-1] + "+00:00"
@@ -111,11 +114,14 @@ def open_sqlite_readonly(path: Path, options: SqliteOptions) -> Iterator[sqlite3
     if not Path(path).is_file():
         raise FileNotFoundError(f"no database at {path}")
     attempts: List[str] = []
+    conn = None
     try:
         conn = sqlite3.connect(readonly_uri(path), uri=True)
         conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
     except sqlite3.Error as exc:
         attempts.append(f"mode=ro: {exc}")
+        if conn is not None:
+            conn.close()
     else:
         try:
             yield conn
