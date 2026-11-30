@@ -12,5 +12,5 @@ There is no `full` level in v1. `counts-only` cannot produce autonomous run leng
 
 ## Consequences
 
-- Text is normalized and hashed with a key (salt) generated per installation, so short common phrases can't be reversed by dictionary lookup. The salt never leaves the installation. As a result, hashes match within one installation but not across installations.
+- Text is normalized and hashed with a key (salt), so short common phrases can't be reversed by dictionary lookup. The salt never travels with collected data. Which hosts share a salt is set in ADR-0035.
 - Anything that needs the text itself, such as classifying a plain-text ask, runs on the host before the data is written.

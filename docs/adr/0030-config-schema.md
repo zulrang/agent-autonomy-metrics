@@ -30,6 +30,7 @@ The config is JSON (ADR-0018) with this shape:
 - **`destination_dir`** is a local directory. Collectors only write locally, and the central host pulls from them (ADR-0020).
 - **`state_dir`** holds the installation's salt and the source watermarks. It must not be inside `destination_dir`, so a pulled or copied output can never carry the salt.
 - **`sources`** may contain several entries of the same `kind`, for example one per Hermes profile. Each is told apart by an optional `label`, which is required when a kind appears more than once.
+- **`pull`** is present only on the central host (ADR-0036).
 - **`path`** overrides the built-in per-OS default path for that kind.
 - **Config location:** given by `--config`, or else the OS's standard user config directory.
 

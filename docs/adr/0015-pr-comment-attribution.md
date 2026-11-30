@@ -14,7 +14,7 @@ Cursor Bugbot findings are identified by their markers (`BUGBOT_REVIEW`, `BUGBOT
 
 ## Agent marker convention
 
-_Accepted, decided by Roger, 2026-11-29._
+_Accepted, decided by the project owner, 2026-11-29._
 
 The marker is an HTML comment on its own line at the end of the post body:
 

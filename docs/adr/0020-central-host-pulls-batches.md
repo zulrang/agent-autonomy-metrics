@@ -1,6 +1,6 @@
 ---
 status: accepted
-decided: by Roger, 2026-11-29
+decided: by the project owner, 2026-11-29
 ---
 # The central host pulls; collectors only write locally
 

@@ -59,7 +59,7 @@ The per-host setting for how much detail collected data may hold: `metadata` (th
 _Avoid_: redaction mode, verbosity
 
 **Coverage**:
-The share of the hosts and sources expected in a time window whose data was actually collected.
+The share of expected hosts and sources whose data was actually collected for a time window. On the central host, the expected hosts are the ones listed in its pull configuration; on an isolated host, its own sources.
 _Avoid_: completeness, health
 
 ### Sessions
@@ -153,6 +153,10 @@ _Avoid_: duplicate question
 **Recurring decision**:
 An Ask matching Asks in other Session trees of the same repository within the window, which makes it a candidate for a script or decision model.
 _Avoid_: pattern, common question
+
+**Recurrence epoch**:
+The stretch of time during which one salt was in use. Repeat asks and recurring decisions are compared only within one epoch.
+_Avoid_: salt version, generation
 
 **Interaction event**:
 One timestamped record of an Ask, Intervention, Permission request outcome, Steer or Interrupt within a Session.
