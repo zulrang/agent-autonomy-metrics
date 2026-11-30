@@ -85,7 +85,7 @@ Codex persists neither who typed an input nor approval outcomes, so every respon
 | `source` `cli`, `vscode`, `exec`, `mcp` | Role `root`. A missing, `unknown`, `custom` or `internal` source is `unknown`. |
 | `event_msg` `user_message` | An input. The file's inputs come from one view only: `user_message` events; else (paginated history, unverified field names) `item_completed` items of type `UserMessage`; else `response_item` messages with role `user` that are not injected context (a full `<tag>...</tag>` wrapper or `# AGENTS.md ...`). |
 | First input | The Assignment. A later input is an `answer` or a `follow_up` (see above). |
-| `turn_aborted` with reason `interrupted` | An `interrupt`. Other reasons only end the turn. |
+| `turn_aborted` with reason `interrupted` | An `interrupt`. It is a Stop, so the agent message before it may be a plain-text ask. Other reasons only end the turn. |
 | Last agent message before `turn_complete`, an interrupt or the next input | The plain-text Ask, if the classifier says so. `turn_complete.last_agent_message` wins over earlier messages. A tool call after a message discards it. |
 | `turn_started` and `turn_complete` / `turn_aborted` (`task_started` and `task_complete` in older versions, unverified) | A turn, from epoch-second `started_at` and `completed_at`. Without any marker, a turn runs from an input to the last line before the next input. |
 | `response_item` `function_call`, `custom_tool_call`, `local_shell_call` | A tool call in the open turn. |
@@ -94,7 +94,7 @@ Codex persists neither who typed an input nor approval outcomes, so every respon
 | `compacted` line, `context_compacted` event, `compaction` response item | A new segment. One compaction usually leaves all of them, so the count is the largest of the three, not their sum. |
 | PR URLs anywhere in a line | `pr_refs`. |
 
-Not read: `turn_context` (approval policy and reviewer are configuration, not outcomes), `token_usage_record`, `inter_agent_communication`, compressed rollouts, and the `_<rollout_id>` files left by `thread/revert` (these would repeat a native ID). Cost and errors are not recorded, so `cost_usd` is empty and `errors` is 0.
+Not read: `turn_context` (approval policy and reviewer are configuration, not outcomes), `token_usage_record`, `inter_agent_communication`, compressed rollouts, and the `<uuid>_<rollout_id>` copies left by `thread/revert` while the original file exists, because they repeat its native ID. A revert copy whose original is gone is read. Cost and errors are not recorded, so `cost_usd` is empty and `errors` is 0.
 
 ## Cursor
 
@@ -105,7 +105,7 @@ Fixture: `tests/fixtures/cursor_agent/basic/projects/`, Golden: `tests/golden/cu
 | One `agent-transcripts/**/<id>.jsonl` file | One Session. The file stem (the conversation id) is its native ID. |
 | A file under `<conversation>/subagents/` | Its own Session, native ID `<conversation>/<id>`, parent the conversation. Its role stays `unknown`. |
 | Lines with `role` `user` or `assistant` | Read. Other rows (such as the old `turn_ended` row) are skipped. |
-| `<timestamp>...</timestamp>` in user text | The time of that input, read as UTC because it carries no zone (so it can be hours off). Inputs without a tag take the latest time seen before them, else the session start. |
+| `<timestamp>...</timestamp>` in user text | The time of that input, parsed with English month and AM/PM names whatever the process locale is, and read as UTC because it carries no zone (so it can be hours off). Inputs without a tag take the latest time seen before them, else the session start. |
 | Session start and end | Start is the earliest tag, else the file mtime. End is the latest of the mtime and the tags. |
 | First user message | The Assignment. A later one is an `answer` when the last assistant text before it is a plain-text ask, else a `follow_up`. |
 | `tool_use` blocks | Tool calls. Each input starts one turn of zero length (nothing inside a turn is timestamped), so `active_seconds` is 0 and only the tool-call count is meaningful. |

@@ -41,8 +41,9 @@ class InputLog:
         self._last_text = None
 
     def interrupt(self, at: datetime, responder: Responder) -> None:
+        """An interrupt is a Stop, so the agent's last message before it may be an ask."""
+        self.stop()
         self.events.append(Intervention(at, InterventionKind.INTERRUPT, responder))
-        self._last_text = None
 
     def user_input(self, at: datetime, responder: Responder) -> None:
         if not self.has_assignment:

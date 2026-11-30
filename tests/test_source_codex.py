@@ -156,3 +156,55 @@ class CodexTimestampTest(unittest.TestCase):
     def test_epoch_second_payload_times_match_their_iso_form(self, seconds):
         iso = datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         self.assertEqual(codex.to_utc(iso), codex.to_utc(seconds))
+
+
+def _meta(native_id, minute):
+    return {"timestamp": f"2026-11-20T12:{minute:02d}:00.000Z", "type": "session_meta",
+            "payload": {"id": native_id, "timestamp": f"2026-11-20T12:{minute:02d}:00.000Z", "cwd": "/home/user/x",
+                        "source": "cli"}}
+
+
+def _event(minute, payload):
+    return {"timestamp": f"2026-11-20T12:{minute:02d}:00.000Z", "type": "event_msg", "payload": payload}
+
+
+def _write(path, lines):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(l) for l in lines) + "\n", encoding="utf-8")
+
+
+class BugbotRegressionTest(TempDirTestCase):
+    def test_an_interrupted_last_message_can_still_be_a_plain_text_ask(self):
+        path = self.tmp / "rollout-2026-11-20T12-00-00-0190bbbb-0000-7000-8000-000000000001.jsonl"
+        _write(path, [_meta("0190bbbb-0000-7000-8000-000000000001", 0),
+                      _event(1, {"type": "user_message", "message": "start"}),
+                      _event(2, {"type": "agent_message", "message": "Should I delete the cache?"}),
+                      _event(3, {"type": "turn_aborted", "reason": "interrupted"}),
+                      _event(4, {"type": "user_message", "message": "yes"})])
+        s = codex.read_rollout(path, FIXED_SALT)
+        self.assertEqual([AskType.PLAIN_TEXT], [e.ask_type for e in s.events if isinstance(e, Ask)])
+        self.assertEqual([InterventionKind.INTERRUPT, InterventionKind.ANSWER],
+                         [e.kind for e in s.events if isinstance(e, Intervention)])
+
+    def test_a_revert_copy_never_replaces_the_original_rollout(self):
+        from agent_autonomy_metrics.config import SqliteOptions
+        from agent_autonomy_metrics.collect import CollectContext
+        from agent_autonomy_metrics.config import parse_config
+        uid = "0190cccc-0000-7000-8000-000000000001"
+        day = self.tmp / "sessions" / "2026" / "11" / "20"
+        _write(day / f"rollout-2026-11-20T12-00-00-{uid}.jsonl",
+               [_meta(uid, 0), _event(1, {"type": "user_message", "message": "a"}),
+                _event(2, {"type": "user_message", "message": "b"})])
+        _write(day / f"rollout-2026-11-20T12-00-00-{uid}_0190dddd-0000-7000-8000-000000000009.jsonl",
+               [_meta(uid, 0), _event(1, {"type": "user_message", "message": "a"})])
+        only_revert = "0190eeee-0000-7000-8000-000000000001"
+        _write(day / f"rollout-2026-11-20T13-00-00-{only_revert}_0190ffff-0000-7000-8000-000000000009.jsonl",
+               [_meta(only_revert, 5), _event(6, {"type": "user_message", "message": "a"})])
+        config = parse_config({"config_version": 1, "host_label": "h", "isolated": True, "destination_dir": "/o",
+                               "state_dir": "/s", "sources": [{"kind": "codex", "path": str(self.tmp / "sessions")}]})
+        ctx = CollectContext(datetime(2026, 11, 1, tzinfo=timezone.utc), datetime(2026, 11, 29, tzinfo=timezone.utc),
+                             FIXED_SALT, "h", SqliteOptions())
+        sessions = {s.native_id: s for s in codex.read(config.sources[0], ctx).sessions}
+        self.assertEqual({uid, only_revert}, set(sessions))
+        self.assertEqual(2, len([e for e in sessions[uid].events if isinstance(e, (Assignment, Intervention))]),
+                         "the original rollout, not its revert copy")

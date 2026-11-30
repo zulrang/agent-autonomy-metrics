@@ -295,9 +295,22 @@ def read_rollout(path: Path, salt: Salt) -> Optional[CollectedSession]:
         turns=tuple(r.turns))
 
 
+_REVERT_SUFFIX_RE = re.compile(r"^(.*" + _UUID_RE.pattern + r")_[^/\\]+$")
+
+
 def rollout_files(root: Path) -> Iterator[Path]:
-    if root.is_dir():
-        yield from sorted(root.rglob("*.jsonl"))
+    """Every rollout file. A `thread/revert` copy (`<uuid>_<rollout id>.jsonl`)
+    repeats its thread's native ID, so it is read only when the original file
+    is gone; otherwise it would replace the original's history."""
+    if not root.is_dir():
+        return
+    files = sorted(root.rglob("*.jsonl"))
+    originals = {p.with_suffix("").as_posix() for p in files if not _REVERT_SUFFIX_RE.match(p.stem)}
+    for path in files:
+        match = _REVERT_SUFFIX_RE.match(path.stem)
+        if match and (path.parent / match.group(1)).as_posix() in originals:
+            continue
+        yield path
 
 
 def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
