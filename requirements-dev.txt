@@ -1,0 +1,2 @@
+# Development only (ADR-0041). The collector, merge and reports use the standard library alone.
+hypothesis>=6.100,<7

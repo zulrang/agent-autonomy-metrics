@@ -1,0 +1,12 @@
+{
+  "_comment": "Member host (Windows). Collects locally; the central host pulls the batches with scp through the OpenSSH server. Copy the central host's salt into state_dir before the first run (docs/setup.md). Copy this file to %APPDATA%\\agent-autonomy-metrics\\config.json.",
+  "config_version": 1,
+  "host_label": "workstation-b",
+  "isolated": false,
+  "privacy_level": "metadata",
+  "destination_dir": "~/agent-autonomy-metrics/out",
+  "state_dir": "~/agent-autonomy-metrics/state",
+  "sources": [
+    {"kind": "claude_code", "enabled": true}
+  ]
+}

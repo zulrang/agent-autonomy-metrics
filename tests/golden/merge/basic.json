@@ -1,0 +1,152 @@
+{
+ "comments": [],
+ "events": [
+  {
+   "at": "2026-11-01T09:00:00.000Z",
+   "classifier_version": null,
+   "kind": "assignment",
+   "length": null,
+   "resolved_at": null,
+   "responder": "automated",
+   "seq": 0,
+   "session_key": "workstation-b/hermes//h-1",
+   "subkind": null,
+   "text_hash": null,
+   "tool": null
+  },
+  {
+   "at": "2026-11-01T09:00:00.000Z",
+   "classifier_version": null,
+   "kind": "assignment",
+   "length": null,
+   "resolved_at": null,
+   "responder": "human",
+   "seq": 0,
+   "session_key": "workstation-a/claude_code//cc-1",
+   "subkind": null,
+   "text_hash": null,
+   "tool": null
+  },
+  {
+   "at": "2026-11-01T09:20:00.000Z",
+   "classifier_version": null,
+   "kind": "ask",
+   "length": 55,
+   "resolved_at": "2026-11-01T09:25:00.000Z",
+   "responder": "human",
+   "seq": 1,
+   "session_key": "workstation-a/claude_code//cc-1",
+   "subkind": "structured",
+   "text_hash": "0123456789abcdef",
+   "tool": null
+  },
+  {
+   "at": "2026-11-01T09:25:00.000Z",
+   "classifier_version": null,
+   "kind": "intervention",
+   "length": null,
+   "resolved_at": null,
+   "responder": "human",
+   "seq": 2,
+   "session_key": "workstation-a/claude_code//cc-1",
+   "subkind": "answer",
+   "text_hash": null,
+   "tool": null
+  }
+ ],
+ "findings": [],
+ "links": [],
+ "prs": [],
+ "runs": [],
+ "session_counts": [
+  {
+   "family": "ask",
+   "kind": "structured",
+   "n": 1,
+   "responder": "human",
+   "session_key": "workstation-a/claude_code//cc-1"
+  },
+  {
+   "family": "intervention",
+   "kind": "answer",
+   "n": 1,
+   "responder": "human",
+   "session_key": "workstation-a/claude_code//cc-1"
+  }
+ ],
+ "sessions": [
+  {
+   "active_seconds": 0.0,
+   "assignment_responder": "automated",
+   "cache_read_tokens": 0,
+   "cache_write_tokens": 0,
+   "collected_at": "2026-11-02T00:00:00.000Z",
+   "continues_key": null,
+   "contributing_sources": "hermes",
+   "cost_usd": null,
+   "end_reason": null,
+   "ended_at": "2026-11-01T10:00:00.000Z",
+   "errors": 0,
+   "host_label": "workstation-b",
+   "input_tokens": 0,
+   "is_orchestrator": 0,
+   "native_id": "h-1",
+   "output_tokens": 0,
+   "parent_key": null,
+   "privacy_level": "metadata",
+   "repository": "example-org/example-repo",
+   "role": "root",
+   "salt_epoch": "abcd1234",
+   "segments": 1,
+   "session_key": "workstation-b/hermes//h-1",
+   "source": "hermes",
+   "source_label": null,
+   "started_at": "2026-11-01T09:00:00.000Z",
+   "tool_calls": 0,
+   "tree_key": "workstation-b/hermes//h-1",
+   "turns": 0
+  },
+  {
+   "active_seconds": 1140.0,
+   "assignment_responder": "human",
+   "cache_read_tokens": 0,
+   "cache_write_tokens": 0,
+   "collected_at": "2026-11-02T00:00:00.000Z",
+   "continues_key": null,
+   "contributing_sources": "claude_code,t3_code",
+   "cost_usd": 0.42,
+   "end_reason": null,
+   "ended_at": "2026-11-01T10:00:00.000Z",
+   "errors": 0,
+   "host_label": "workstation-a",
+   "input_tokens": 0,
+   "is_orchestrator": 0,
+   "native_id": "cc-1",
+   "output_tokens": 0,
+   "parent_key": null,
+   "privacy_level": "metadata",
+   "repository": "example-org/example-repo",
+   "role": "root",
+   "salt_epoch": "abcd1234",
+   "segments": 1,
+   "session_key": "workstation-a/claude_code//cc-1",
+   "source": "claude_code",
+   "source_label": null,
+   "started_at": "2026-11-01T09:00:00.000Z",
+   "tool_calls": 6,
+   "tree_key": "workstation-a/claude_code//cc-1",
+   "turns": 1
+  }
+ ],
+ "turns": [
+  {
+   "ended_at": "2026-11-01T09:19:00.000Z",
+   "input_tokens": 1200,
+   "output_tokens": 300,
+   "seq": 0,
+   "session_key": "workstation-a/claude_code//cc-1",
+   "started_at": "2026-11-01T09:00:00.000Z",
+   "tool_calls": 6
+  }
+ ]
+}

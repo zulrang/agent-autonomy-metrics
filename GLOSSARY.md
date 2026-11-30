@@ -34,6 +34,14 @@ _Avoid_: server, hub, aggregator
 A host whose destination is on the same machine and whose collected data never leaves it.
 _Avoid_: air-gapped host, offline host, work machine
 
+**Member host**:
+A host that is neither isolated nor the central host. It collects locally, the central host pulls its batches, and it uses the central host's salt.
+_Avoid_: client, satellite, worker
+
+**Pull receipt**:
+A file the central host writes back into a member host's batch directory after it has stored a pulled batch. It names the stored copy's checksum. Only a matching receipt lets the member host delete that batch.
+_Avoid_: ack, confirmation
+
 **Backfill**:
 A collector's first run, which reads up to 30 days of history that a source still holds.
 _Avoid_: import, initial sync
@@ -49,6 +57,10 @@ _Avoid_: row, event, delta
 **Repository identity**:
 How a repository is named in collected data: `owner/name` from its git remote, or else a keyed hash. Never a path.
 _Avoid_: project, repo path, workspace
+
+**Run record**:
+The record a collector run writes into its batch file, naming each source it read, whether that succeeded, and the time window it covered. Coverage is computed from run records.
+_Avoid_: heartbeat, log
 
 **Lookback**:
 The number of recent days each run collects again, because sessions and PRs may still be changing.

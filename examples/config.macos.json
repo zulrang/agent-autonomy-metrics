@@ -1,0 +1,15 @@
+{
+  "_comment": "Member host (macOS). Collects locally; the central host pulls the batches. Copy the central host's salt into state_dir before the first run (docs/setup.md). Copy this file to ~/Library/Application Support/agent-autonomy-metrics/config.json.",
+  "config_version": 1,
+  "host_label": "workstation-a",
+  "isolated": false,
+  "privacy_level": "metadata",
+  "destination_dir": "~/agent-autonomy-metrics/out",
+  "state_dir": "~/agent-autonomy-metrics/state",
+  "sources": [
+    {"kind": "claude_code", "enabled": true},
+    {"kind": "t3_code", "enabled": true, "path": "~/.t3/userdata/statev2.sqlite"},
+    {"kind": "cursor_agent", "enabled": true}
+  ],
+  "sqlite": {"_comment": "Some macOS databases refuse read-only opens without a -shm file; copy_fallback reads a copy.", "copy_fallback": true, "allow_immutable": false}
+}

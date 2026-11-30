@@ -3,6 +3,8 @@ status: accepted
 ---
 # Sources in v1
 
+_The T3 job gateway database is deferred past v1 (ADR-0042)._
+
 v1 sources are chosen by where real work happened in the backfill window.
 
 - **Daily**: Claude Code JSONL; T3 Code v2 projection tables; the T3 job gateway database; Hermes Agent `state.db` (each profile); Cursor agent JSONL; GitHub PR reviews.

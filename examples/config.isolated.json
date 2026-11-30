@@ -1,0 +1,13 @@
+{
+  "_comment": "Isolated host (for example an employer laptop). Nothing it collects leaves it: no pull, its own salt, its own merge and report, and it keeps all batches.",
+  "config_version": 1,
+  "host_label": "laptop-a",
+  "isolated": true,
+  "privacy_level": "metadata",
+  "destination_dir": "~/agent-autonomy-metrics/out",
+  "state_dir": "~/agent-autonomy-metrics/state",
+  "sources": [
+    {"kind": "claude_code", "enabled": true},
+    {"kind": "github", "enabled": true, "owners": ["example-org"]}
+  ]
+}

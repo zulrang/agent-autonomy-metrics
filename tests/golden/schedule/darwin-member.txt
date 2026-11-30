@@ -1,0 +1,20 @@
+<!-- Daily job for host 'workstation-a' (member): collect (the central host pulls the batches). -->
+<!-- Save as ~/Library/LaunchAgents/io.github.agent-autonomy-metrics.daily.plist, then run:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.agent-autonomy-metrics.daily.plist -->
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>io.github.agent-autonomy-metrics.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/opt/aam/aam.py</string>
+    <string>--config</string>
+    <string>/opt/aam/config.json</string>
+    <string>run-daily</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+</dict>
+</plist>
