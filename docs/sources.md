@@ -38,7 +38,7 @@ Facts about each source's on-disk format that shape the collector. These describ
 - `projection_subagents` records the origin of each subagent. `provider_turns` carries per-turn token usage.
 - The thread payload includes `branch` and `worktreePath`.
 - `orchestration_v2_projection_provider_threads.payload_json` holds `nativeThreadRef: {driver, nativeId}`. For Claude Code, `nativeId` equals the transcript's `sessionId` (its JSONL file name). The same ID also appears in `run_attempts.payload_json.nativeThreadId` and `context_transfers.providerThreadRef.nativeId`. The `provider_thread_id` column is a T3-internal string and does **not** match.
-- `thread_pull_requests` links threads to PRs.
+- Pull requests are in the thread payload (`pullRequests[]`); migration 064 moved them out of the v1 `projection_thread_pull_requests` table.
 - The `projection_runs` table was added recently, so on older data run-level durations cover less history than turn items do.
 - The legacy v1 `state.sqlite` is frozen and is not a source.
 
