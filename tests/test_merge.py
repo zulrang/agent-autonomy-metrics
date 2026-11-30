@@ -148,6 +148,16 @@ class CombineTest(TempDirTestCase):
         metadata, counts = pair(False), pair(True)
         if t3_events or cc_events or cc_turns:
             self.assertEqual(metadata, counts)
+    def test_join_prefers_the_transcripts_permission_decisions(self):
+        t3_perm = PermissionRequest(utc(2026, 11, 1, 9, 10), "command", PermissionOutcome.APPROVED,
+                                    Responder.UNKNOWN, utc(2026, 11, 1, 9, 11))
+        cc_perm = PermissionRequest(utc(2026, 11, 1, 9, 10), "Bash", PermissionOutcome.APPROVED,
+                                    Responder.AUTOMATED, utc(2026, 11, 1, 9, 10))
+        thread = session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"), events=[t3_perm])
+        [joined] = combine([thread, session("cc-1", events=[cc_perm])])
+        self.assertEqual([cc_perm], [e for e in joined.events if isinstance(e, PermissionRequest)])
+        [alone] = combine([thread, session("cc-1")])
+        self.assertEqual([t3_perm], [e for e in alone.events if isinstance(e, PermissionRequest)])
 
     def test_continuation_sits_in_its_parents_tree_as_a_root(self):
         parent = session("h-1", SourceKind.HERMES)

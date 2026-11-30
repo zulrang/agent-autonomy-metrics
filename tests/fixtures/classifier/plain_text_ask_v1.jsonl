@@ -1,0 +1,20 @@
+{"text": "Should I also update the docs?", "is_ask": true}
+{"text": "Done. Want me to open a PR for this?", "is_ask": true}
+{"text": "The tests pass.\n\nWould you like me to add a changelog entry?", "is_ask": true}
+{"text": "I can take either approach. Let me know which one you prefer.", "is_ask": true}
+{"text": "Let me know whether to keep the old flag.", "is_ask": true}
+{"text": "Please confirm the target branch before I push.", "is_ask": true}
+{"text": "Shall I continue with the migration?", "is_ask": true}
+{"text": "Which option would you like: A or B?", "is_ask": true}
+{"text": "Do you want the script to run nightly?", "is_ask": true}
+{"text": "Ready to merge. OK to proceed?", "is_ask": true}
+{"text": "**Should I delete the stale branches?**", "is_ask": true}
+{"text": "I fixed the bug and the tests pass.", "is_ask": false}
+{"text": "Done. The PR is open.", "is_ask": false}
+{"text": "Why did this fail? The cache key was stale, so I cleared it and reran the build.", "is_ask": false}
+{"text": "```python\nif ready():\n    ask('why?')\n```\n\nThe helper is in place.", "is_ask": false}
+{"text": "Here is what changed:\n\n- added the form\n- added tests", "is_ask": false}
+{"text": "", "is_ask": false}
+{"text": "Let me know if anything else comes up, otherwise this is complete.", "is_ask": false}
+{"text": "Next I will run the linter.", "is_ask": false}
+{"text": "What went wrong? A typo in the config. Fixed now.", "is_ask": false}

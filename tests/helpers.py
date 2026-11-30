@@ -69,3 +69,29 @@ def dump_database(db_path: Path) -> str:
     finally:
         db.close()
     return json.dumps(out, indent=1, sort_keys=True) + "\n"
+
+
+def source_golden(test: TempDirTestCase, reader, source: dict, golden_name: str,
+                  since=None, now=None, privacy_level: str = "metadata") -> list:
+    """Run one source reader over a fixture and compare its records with a golden file.
+
+    The records are what `collect` would write: hashed with FIXED_SALT and
+    stamped with a fixed collection time.
+    """
+    import json
+    from datetime import datetime, timezone
+
+    from agent_autonomy_metrics.collect import CollectContext, to_record
+    from agent_autonomy_metrics.records import encode
+
+    now = now or datetime(2026, 11, 29, 4, tzinfo=timezone.utc)
+    since = since or datetime(2026, 11, 1, tzinfo=timezone.utc)
+    config = test.make_config(sources=[source], privacy_level=privacy_level, isolated=True)
+    src = config.sources[0]
+    result = reader(src, CollectContext(since, now, FIXED_SALT, config.host_label, config.sqlite))
+    records = [to_record(s, source_label=src.label, config=config, salt=FIXED_SALT, collected_at=now)
+               for s in result.sessions]
+    records.extend(result.prs)
+    lines = sorted((encode(r) for r in records), key=lambda d: d["native_id"])
+    assert_golden(test, golden_name, json.dumps(lines, indent=1, sort_keys=True) + "\n")
+    return records

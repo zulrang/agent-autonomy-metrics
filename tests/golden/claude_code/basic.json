@@ -1,0 +1,349 @@
+[
+ {
+  "branch_hash": "bc28f0f014735f4e",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [
+   "1a2b3c4"
+  ],
+  "continues": null,
+  "cost_usd": 0.03,
+  "end_reason": null,
+  "ended_at": "2026-11-20T09:20:05.000Z",
+  "errors": 1,
+  "events": [
+   {
+    "at": "2026-11-20T09:00:01.000Z",
+    "kind": "assignment",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-20T09:00:06.000Z",
+    "decided_at": null,
+    "kind": "permission_request",
+    "outcome": "approved",
+    "responder": "automated",
+    "tool": "Bash"
+   },
+   {
+    "answered_at": "2026-11-20T09:05:00.000Z",
+    "ask_type": "plain_text",
+    "at": "2026-11-20T09:00:20.000Z",
+    "classifier_version": 1,
+    "kind": "ask",
+    "length": 40,
+    "responder": "human",
+    "text_hash": "c01903271ed0f8dc"
+   },
+   {
+    "at": "2026-11-20T09:05:00.000Z",
+    "intervention": "answer",
+    "kind": "intervention",
+    "responder": "human"
+   },
+   {
+    "answered_at": "2026-11-20T09:07:00.000Z",
+    "ask_type": "structured",
+    "at": "2026-11-20T09:05:10.000Z",
+    "classifier_version": null,
+    "kind": "ask",
+    "length": 30,
+    "responder": "human",
+    "text_hash": "173b889c7178310b"
+   },
+   {
+    "at": "2026-11-20T09:07:00.000Z",
+    "intervention": "answer",
+    "kind": "intervention",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-20T09:07:05.000Z",
+    "decided_at": null,
+    "kind": "permission_request",
+    "outcome": "approved",
+    "responder": "human",
+    "tool": "Bash"
+   },
+   {
+    "at": "2026-11-20T09:07:10.000Z",
+    "decided_at": null,
+    "kind": "permission_request",
+    "outcome": "denied",
+    "responder": "human",
+    "tool": "Bash"
+   },
+   {
+    "at": "2026-11-20T09:07:31.000Z",
+    "intervention": "interrupt",
+    "kind": "intervention",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-20T09:12:00.000Z",
+    "intervention": "follow_up",
+    "kind": "intervention",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-20T09:13:10.000Z",
+    "intervention": "steer",
+    "kind": "intervention",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-20T09:20:00.000Z",
+    "intervention": "follow_up",
+    "kind": "intervention",
+    "responder": "automated"
+   }
+  ],
+  "gh_posts": [
+   {
+    "at": "2026-11-20T09:07:05.000Z",
+    "pr": "example-org/example-repo#12",
+    "refs": [
+     "issue_comment:555001"
+    ]
+   }
+  ],
+  "host_label": "workstation-a",
+  "native_id": "s-cli-1",
+  "parent": null,
+  "pr_refs": [
+   "example-org/example-repo#12"
+  ],
+  "privacy_level": "metadata",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "root",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 2,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-20T09:00:00.000Z",
+  "summary": {
+   "active_seconds": 184.0,
+   "asks": {
+    "plain_text.human": 1,
+    "structured.human": 1
+   },
+   "assignment_responder": "human",
+   "interventions": {
+    "answer.human": 2,
+    "follow_up.automated": 1,
+    "follow_up.human": 1,
+    "interrupt.human": 1,
+    "steer.human": 1
+   },
+   "permission_requests": {
+    "approved.automated": 1,
+    "approved.human": 1,
+    "denied.human": 1
+   },
+   "tool_calls": 5,
+   "turns": 5
+  },
+  "tokens": {
+   "cache_read": 1000,
+   "cache_write": 50,
+   "input": 300,
+   "output": 60
+  },
+  "turns": [
+   {
+    "ended_at": "2026-11-20T09:00:20.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:00:01.000Z",
+    "tool_calls": 1
+   },
+   {
+    "ended_at": "2026-11-20T09:05:10.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:05:00.000Z",
+    "tool_calls": 1
+   },
+   {
+    "ended_at": "2026-11-20T09:07:30.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:07:00.000Z",
+    "tool_calls": 2
+   },
+   {
+    "ended_at": "2026-11-20T09:14:00.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:12:00.000Z",
+    "tool_calls": 1
+   },
+   {
+    "ended_at": "2026-11-20T09:20:05.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:20:00.000Z",
+    "tool_calls": 0
+   }
+  ]
+ },
+ {
+  "branch_hash": "bc28f0f014735f4e",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-20T09:00:40.000Z",
+  "errors": 0,
+  "events": [
+   {
+    "at": "2026-11-20T09:00:30.000Z",
+    "kind": "assignment",
+    "responder": "orchestrator"
+   },
+   {
+    "at": "2026-11-20T09:00:31.000Z",
+    "decided_at": null,
+    "kind": "permission_request",
+    "outcome": "approved",
+    "responder": "automated",
+    "tool": "Grep"
+   }
+  ],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "s-cli-1/a1b2",
+  "parent": {
+   "native_id": "s-cli-1",
+   "source": "claude_code",
+   "source_label": null
+  },
+  "pr_refs": [],
+  "privacy_level": "metadata",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "subagent",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-20T09:00:30.000Z",
+  "summary": {
+   "active_seconds": 10.0,
+   "asks": {},
+   "assignment_responder": "orchestrator",
+   "interventions": {},
+   "permission_requests": {
+    "approved.automated": 1
+   },
+   "tool_calls": 1,
+   "turns": 1
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 10,
+   "output": 5
+  },
+  "turns": [
+   {
+    "ended_at": "2026-11-20T09:00:40.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:00:30.000Z",
+    "tool_calls": 1
+   }
+  ]
+ },
+ {
+  "branch_hash": "0e14a01bc431af28",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-21T10:30:20.000Z",
+  "errors": 0,
+  "events": [
+   {
+    "at": "2026-11-21T10:00:00.000Z",
+    "kind": "assignment",
+    "responder": "unknown"
+   },
+   {
+    "answered_at": "2026-11-21T10:30:00.000Z",
+    "ask_type": "plain_text",
+    "at": "2026-11-21T10:00:10.000Z",
+    "classifier_version": 1,
+    "kind": "ask",
+    "length": 35,
+    "responder": "unknown",
+    "text_hash": "baa24eb64b15ddc7"
+   },
+   {
+    "at": "2026-11-21T10:30:00.000Z",
+    "intervention": "answer",
+    "kind": "intervention",
+    "responder": "unknown"
+   }
+  ],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "s-t3-1",
+  "parent": null,
+  "pr_refs": [
+   "example-org/example-repo#31"
+  ],
+  "privacy_level": "metadata",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "root",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-21T10:00:00.000Z",
+  "summary": {
+   "active_seconds": 30.0,
+   "asks": {
+    "plain_text.unknown": 1
+   },
+   "assignment_responder": "unknown",
+   "interventions": {
+    "answer.unknown": 1
+   },
+   "permission_requests": {},
+   "tool_calls": 0,
+   "turns": 2
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 0,
+   "output": 0
+  },
+  "turns": [
+   {
+    "ended_at": "2026-11-21T10:00:10.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-21T10:00:00.000Z",
+    "tool_calls": 0
+   },
+   {
+    "ended_at": "2026-11-21T10:30:20.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-21T10:30:00.000Z",
+    "tool_calls": 0
+   }
+  ]
+ }
+]

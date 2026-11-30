@@ -104,23 +104,41 @@ def _input_event(event: Event) -> bool:
 
 
 def _join_events(provider: SessionRecord, t3: SessionRecord) -> Tuple[Event, ...]:
-    """T3 Code says who supplied each input and decided each request (ADR-0009, ADR-0010).
-    The provider transcript keeps its plain-text asks: only it holds the assistant text."""
-    from_t3 = [e for e in t3.events if _input_event(e) or isinstance(e, PermissionRequest)
-               or (isinstance(e, Ask) and e.ask_type is AskType.STRUCTURED)]
-    from_provider = [e for e in provider.events if isinstance(e, Ask) and e.ask_type is AskType.PLAIN_TEXT]
-    return tuple(sorted([*from_t3, *from_provider], key=lambda e: e.at))
+    """Pick each kind of event from the contributing record that knows it best (ADR-0009, ADR-0010).
+
+    - Inputs (Assignment, Interventions): T3 Code, which records who supplied them.
+    - Structured asks: T3 Code when it recorded any, else the transcript.
+    - Permission requests: the transcript when it recorded any, because its
+      `permissionDecision.source` says whether a rule or a person decided;
+      else T3 Code.
+    - Plain-text asks: the transcript, the only record holding the assistant's text.
+    """
+    def pick(primary, fallback, wanted):
+        chosen = [e for e in primary.events if wanted(e)]
+        return chosen or [e for e in fallback.events if wanted(e)]
+
+    structured = lambda e: isinstance(e, Ask) and e.ask_type is AskType.STRUCTURED
+    plain = lambda e: isinstance(e, Ask) and e.ask_type is AskType.PLAIN_TEXT
+    events = [
+        *[e for e in t3.events if _input_event(e)],
+        *pick(t3, provider, structured),
+        *pick(provider, t3, lambda e: isinstance(e, PermissionRequest)),
+        *[e for e in provider.events if plain(e)],
+    ]
+    return tuple(sorted(events, key=lambda e: e.at))
 
 
 def _join_summaries(provider: SessionRecord, t3: SessionRecord) -> SessionSummary:
     """The counters of a joined Session when its records hold no events (`counts-only`).
     Each counter comes from the record `_join_events` takes that kind of event from."""
     p, t = provider.summary, t3.summary
-    structured = {k: n for k, n in t.asks.items() if k.startswith("structured.")}
+    structured_of = lambda summary: {k: n for k, n in summary.asks.items() if k.startswith("structured.")}
+    structured = structured_of(t) or structured_of(p)
     plain = {k: n for k, n in p.asks.items() if k.startswith("plain_text.")}
+    permissions = p.permission_requests or t.permission_requests
     work = p if p.turns else t
     return SessionSummary(t.assignment_responder, dict(t.interventions), {**structured, **plain},
-                          dict(t.permission_requests), work.turns, work.tool_calls, work.active_seconds)
+                          dict(permissions), work.turns, work.tool_calls, work.active_seconds)
 
 
 def _merge_pair(provider: SessionRecord, t3: SessionRecord) -> _Combined:

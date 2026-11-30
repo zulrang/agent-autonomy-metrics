@@ -1,0 +1,158 @@
+[
+ {
+  "branch_hash": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": 0.03,
+  "end_reason": null,
+  "ended_at": "2026-11-20T09:20:05.000Z",
+  "errors": 1,
+  "events": [],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "s-cli-1",
+  "parent": null,
+  "pr_refs": [
+   "example-org/example-repo#12"
+  ],
+  "privacy_level": "counts-only",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "root",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 2,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-20T09:00:00.000Z",
+  "summary": {
+   "active_seconds": 184.0,
+   "asks": {
+    "plain_text.human": 1,
+    "structured.human": 1
+   },
+   "assignment_responder": "human",
+   "interventions": {
+    "answer.human": 2,
+    "follow_up.automated": 1,
+    "follow_up.human": 1,
+    "interrupt.human": 1,
+    "steer.human": 1
+   },
+   "permission_requests": {
+    "approved.automated": 1,
+    "approved.human": 1,
+    "denied.human": 1
+   },
+   "tool_calls": 5,
+   "turns": 5
+  },
+  "tokens": {
+   "cache_read": 1000,
+   "cache_write": 50,
+   "input": 300,
+   "output": 60
+  },
+  "turns": []
+ },
+ {
+  "branch_hash": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-20T09:00:40.000Z",
+  "errors": 0,
+  "events": [],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "s-cli-1/a1b2",
+  "parent": {
+   "native_id": "s-cli-1",
+   "source": "claude_code",
+   "source_label": null
+  },
+  "pr_refs": [],
+  "privacy_level": "counts-only",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "subagent",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-20T09:00:30.000Z",
+  "summary": {
+   "active_seconds": 10.0,
+   "asks": {},
+   "assignment_responder": "orchestrator",
+   "interventions": {},
+   "permission_requests": {
+    "approved.automated": 1
+   },
+   "tool_calls": 1,
+   "turns": 1
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 10,
+   "output": 5
+  },
+  "turns": []
+ },
+ {
+  "branch_hash": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-21T10:30:20.000Z",
+  "errors": 0,
+  "events": [],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "s-t3-1",
+  "parent": null,
+  "pr_refs": [
+   "example-org/example-repo#31"
+  ],
+  "privacy_level": "counts-only",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "root",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-21T10:00:00.000Z",
+  "summary": {
+   "active_seconds": 30.0,
+   "asks": {
+    "plain_text.unknown": 1
+   },
+   "assignment_responder": "unknown",
+   "interventions": {
+    "answer.unknown": 1
+   },
+   "permission_requests": {},
+   "tool_calls": 0,
+   "turns": 2
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 0,
+   "output": 0
+  },
+  "turns": []
+ }
+]
