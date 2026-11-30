@@ -3,13 +3,14 @@ Measure how often AI coding agents need a human: deterministic per-session metri
 
 ## What it does
 
-Each host runs a stdlib-only Python collector (Python 3.9+) that reads local agent sources and writes daily JSONL batches. These hold no conversation text, paths or hostnames. One central host pulls the batches and rebuilds a SQLite store from them. An isolated host does the same for its own data and never sends it anywhere.
+Each host runs a stdlib-only Python collector (Python 3.9+) that reads local agent sources and writes daily JSONL batches. These hold no conversation text, paths or hostnames. One central host pulls the batches, rebuilds a SQLite store from them, and writes a static HTML report with CSVs. An isolated host does the same for its own data and never sends it anywhere.
 
 - Design decisions: [`docs/adr/`](docs/adr/)
 - Terms: [`GLOSSARY.md`](GLOSSARY.md)
 - Setup and commands: [`docs/setup.md`](docs/setup.md)
 - Batch and store format: [`docs/record-format.md`](docs/record-format.md)
 - How each source becomes events: [`docs/extraction.md`](docs/extraction.md)
+- What the report shows: [`docs/metrics.md`](docs/metrics.md)
 - Source format notes: [`docs/sources.md`](docs/sources.md)
 - Left out of v1: [`docs/deferred.md`](docs/deferred.md)
 

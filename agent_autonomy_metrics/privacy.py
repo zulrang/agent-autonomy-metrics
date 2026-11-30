@@ -13,7 +13,7 @@ import secrets
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Protocol
 
 from .config import Config, HostKind
 
@@ -23,6 +23,19 @@ _SALT_RE = re.compile(r"^[0-9a-f]{64}$")
 
 class SaltMissing(RuntimeError):
     """A member host has no shared salt yet. The message says how to fix it."""
+
+
+class Hasher(Protocol):
+    """What a source reader may do with the salt: hash, never read it."""
+
+    @property
+    def epoch(self) -> str: ...
+
+    def hash_text(self, text: str) -> str: ...
+
+    def hash_branch(self, branch: str) -> str: ...
+
+    def hash_path(self, path: str) -> str: ...
 
 
 @dataclass(frozen=True)

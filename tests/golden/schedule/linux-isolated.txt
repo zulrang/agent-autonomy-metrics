@@ -1,4 +1,4 @@
-# Daily job for host 'workstation-a' (isolated): collect, merge (everything stays on this host).
+# Daily job for host 'workstation-a' (isolated): collect, merge, report (everything stays on this host).
 # Option 1: systemd user timer. Save the two units below, then run:
 #   systemctl --user daemon-reload && systemctl --user enable --now agent-autonomy-metrics.timer
 # ~/.config/systemd/user/agent-autonomy-metrics.service

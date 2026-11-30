@@ -39,9 +39,11 @@ All commands take `--config PATH`.
 | `collect` | Reads this host's enabled sources and writes today's batch to `destination_dir/<host_label>/<date>.jsonl`. On a member host it also deletes old batches the central host has confirmed (ADR-0040). |
 | `pull` | Central host only. Copies each member host's batches over `scp`, then writes pull receipts back. |
 | `merge` | Rebuilds `<state_dir>/merged.sqlite` from every batch in `destination_dir`. |
+| `report` | Writes `report.html` (one self-contained file, no JavaScript) and CSVs to `<state_dir>/report/` from the merged store, and prints a short summary. `--days`, `--end` and `--by` (host, source or repository) adjust it. See `docs/metrics.md`. |
+| `explain <hash>` | Prints the ask text behind a hash from the report. It reads only this host's own sources with this host's salt, and prints to the terminal only (ADR-0028). |
 | `status` | Shows the host kind, the salt, and whether the central pull is keeping up. Exits non-zero if the salt is missing or the pull is stale. |
 | `print-schedule` | Prints the daily schedule snippet for this host. |
-| `run-daily` | What the schedule runs: `collect` on a member host, `collect` and `merge` on an isolated host, and `collect`, `pull` and `merge` on the central host. |
+| `run-daily` | What the schedule runs: `collect` on a member host, `collect`, `merge` and `report` on an isolated host, and `collect`, `pull`, `merge` and `report` on the central host. |
 
 ## Codex
 

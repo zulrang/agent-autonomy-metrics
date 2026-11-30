@@ -19,7 +19,7 @@ from typing import Any, Dict, Iterator, List, Optional
 from ..collect import CollectContext, CollectedSession, SourceResult
 from ..config import SourceConfig
 from ..model import Responder, SessionRef, SessionRole, SourceKind, Turn
-from ..privacy import Salt
+from ..privacy import Hasher
 from .common import long_path, modified_since, pr_refs_in, read_json_lines, to_utc
 from .inputs import InputLog
 
@@ -67,7 +67,7 @@ def _user_text(line: Dict[str, Any]) -> str:
     return "\n".join(str(b.get("text", "")) for b in _blocks(line) if b.get("type") == "text")
 
 
-def read_transcript(path: Path, salt: Salt) -> Optional[CollectedSession]:
+def read_transcript(path: Path, salt: Hasher) -> Optional[CollectedSession]:
     lines = [line for _, line in read_json_lines(path) if line.get("role") in ("user", "assistant")]
     try:
         mtime = datetime.fromtimestamp(os.stat(long_path(str(path))).st_mtime, timezone.utc)

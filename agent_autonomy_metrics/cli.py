@@ -3,17 +3,20 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from .batch import BatchError, batch_files, review_batches
 from .collect import SourceReader, run_collect, stale_pull_warning, stderr_log
 from .config import Config, ConfigError, HostKind, default_config_path, load_config
+from .explain import explain
 from .merge import merge
+from .metrics import build_report, load_store
 from .model import SourceKind
 from .privacy import SALT_FILE, SaltMissing
 from .pull import pull_all
+from .report import text_summary, write_report
 from .sources import claude_code, codex, cursor_agent, github, hermes, t3_code
 from .schedule import describe, runner_path, snippet
 
@@ -86,12 +89,42 @@ def cmd_status(config: Config, args: argparse.Namespace) -> int:
     return 0 if salt_ok else 1
 
 
+def cmd_report(config: Config, args: argparse.Namespace) -> int:
+    db = Path(args.db) if args.db else default_db(config)
+    if not db.exists():
+        print(f"report: no merged store at {db}; run `merge` first", file=sys.stderr)
+        return 2
+    end = date.fromisoformat(args.end) if args.end else datetime.now(timezone.utc).date()
+    report = build_report(load_store(db), config, end, args.days)
+    out = Path(args.out) if args.out else config.state_dir / "report"
+    write_report(report, db, out, args.by)
+    print(text_summary(report), end="")
+    print(f"wrote {out / 'report.html'} and CSVs")
+    return 0
+
+
+def cmd_explain(config: Config, args: argparse.Namespace) -> int:
+    if config.host_kind is HostKind.MEMBER:
+        review = review_batches(config.destination_dir, config.host_label, datetime.now(timezone.utc).date())
+        if review.stale_since is not None:
+            print(stale_pull_warning(review), file=sys.stderr)
+    matches = explain(config, args.hash, READERS, log=stderr_log)
+    if not matches:
+        print(f"no ask on this host hashes to {args.hash} with this host's salt")
+        return 1
+    for text in matches:
+        print(text)
+        print("---")
+    return 0
+
+
 def cmd_run_daily(config: Config, args: argparse.Namespace) -> int:
     status = cmd_collect(config, args)
     if config.host_kind is HostKind.CENTRAL:
         status = max(status, cmd_pull(config, args))
     if config.host_kind is not HostKind.MEMBER:
         status = max(status, cmd_merge(config, args))
+        status = max(status, cmd_report(config, args))
     return status
 
 
@@ -102,7 +135,18 @@ COMMANDS = {
     "print-schedule": cmd_print_schedule,
     "run-daily": cmd_run_daily,
     "status": cmd_status,
+    "report": cmd_report,
+    "explain": cmd_explain,
 }
+
+
+def _report_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--db", help="database path (default: <state_dir>/merged.sqlite)")
+    parser.add_argument("--out", help="output directory (default: <state_dir>/report)")
+    parser.add_argument("--days", type=int, default=30, help="window length in days (default: 30)")
+    parser.add_argument("--end", help="last day of the window, YYYY-MM-DD (default: today, UTC)")
+    parser.add_argument("--by", choices=["all", "host", "source", "repository"], default="host",
+                        help="split each item by this dimension in the HTML (default: host)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -117,9 +161,13 @@ def build_parser() -> argparse.ArgumentParser:
     sched = sub.add_parser("print-schedule", help="print the daily schedule snippet for this host")
     sched.add_argument("--python", help="interpreter path to schedule (default: this one)")
     sched.add_argument("--platform", choices=["linux", "darwin", "win32"], help="snippet for another OS")
+    report_p = sub.add_parser("report", help="write the HTML report and CSVs from the merged store")
+    _report_options(report_p)
+    explain_p = sub.add_parser("explain", help="print the ask text behind a hash, from this host's sources only")
+    explain_p.add_argument("hash", help="an ask hash from the report")
     sub.add_parser("status", help="show salt, batches and whether the central pull is keeping up")
     daily = sub.add_parser("run-daily", help="the scheduled job: what this host does each day")
-    daily.add_argument("--db", help=argparse.SUPPRESS)
+    _report_options(daily)
     return parser
 
 

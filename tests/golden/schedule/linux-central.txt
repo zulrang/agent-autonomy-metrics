@@ -1,4 +1,4 @@
-# Daily job for host 'central-a' (central): collect, pull, merge.
+# Daily job for host 'central-a' (central): collect, pull, merge, report.
 # Option 1: systemd user timer. Save the two units below, then run:
 #   systemctl --user daemon-reload && systemctl --user enable --now agent-autonomy-metrics.timer
 # ~/.config/systemd/user/agent-autonomy-metrics.service

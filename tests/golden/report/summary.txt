@@ -1,0 +1,12 @@
+agent-autonomy-metrics report, 2026-10-31 to 2026-11-29
+coverage: 32%
+ 1. Human interventions per Session tree: 3.50 per tree (latest week)
+ 4. Asks and permission requests by responder: 2 asks a human answered (latest week)
+ 2. Autonomous run length: 15.50 median seconds (latest week)
+ 3. Human latency: 110 median seconds (latest week)
+ 5. Assignments by responder: 1 human Assignments (latest week)
+ 6. Top recurring decisions: 0 recurring, 0 repeat asks
+ 7. Bugbot findings: 2 findings (latest week)
+ 8. Human share of PR comments: 0.50 share (upper bound) (latest week)
+ 9. Cost and tokens per Session tree: 0.01 USD per tree (latest week)
+10. Errors and end reasons: 1 errors (latest week)

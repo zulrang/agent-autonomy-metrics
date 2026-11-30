@@ -146,8 +146,18 @@ class CombineTest(TempDirTestCase):
             return combine(records)[0].summary
 
         metadata, counts = pair(False), pair(True)
-        if t3_events or cc_events or cc_turns:
-            self.assertEqual(metadata, counts)
+        if not (t3_events or cc_events or cc_turns):
+            return
+
+        def plain_total(summary):
+            return sum(n for k, n in summary.asks.items() if k.startswith("plain_text."))
+
+        # Without events, counts-only can't learn who answered a transcript's plain-text
+        # ask from T3 Code's next input, so only its plain-text ask total must agree.
+        from dataclasses import replace as swap
+        strip = lambda s: swap(s, asks={k: n for k, n in s.asks.items() if not k.startswith("plain_text.")})
+        self.assertEqual(strip(metadata), strip(counts))
+        self.assertEqual(plain_total(metadata), plain_total(counts))
     def test_join_prefers_the_transcripts_permission_decisions(self):
         t3_perm = PermissionRequest(utc(2026, 11, 1, 9, 10), "command", PermissionOutcome.APPROVED,
                                     Responder.UNKNOWN, utc(2026, 11, 1, 9, 11))

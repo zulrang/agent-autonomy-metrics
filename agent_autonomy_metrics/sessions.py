@@ -15,6 +15,7 @@ from .model import (
     Event,
     GhPost,
     Intervention,
+    InterventionKind,
     PermissionRequest,
     SessionRecord,
     SessionRef,
@@ -119,11 +120,12 @@ def _join_events(provider: SessionRecord, t3: SessionRecord) -> Tuple[Event, ...
 
     structured = lambda e: isinstance(e, Ask) and e.ask_type is AskType.STRUCTURED
     plain = lambda e: isinstance(e, Ask) and e.ask_type is AskType.PLAIN_TEXT
+    inputs = sorted((e for e in t3.events if _input_event(e)), key=lambda e: e.at)
     events = [
-        *[e for e in t3.events if _input_event(e)],
+        *inputs,
         *pick(t3, provider, structured),
         *pick(provider, t3, lambda e: isinstance(e, PermissionRequest)),
-        *[e for e in provider.events if plain(e)],
+        *[_answered_by_next_input(e, inputs) for e in provider.events if plain(e)],
     ]
     return tuple(sorted(events, key=lambda e: e.at))
 
@@ -139,6 +141,17 @@ def _join_summaries(provider: SessionRecord, t3: SessionRecord) -> SessionSummar
     work = p if p.turns else t
     return SessionSummary(t.assignment_responder, dict(t.interventions), {**structured, **plain},
                           dict(permissions), work.turns, work.tool_calls, work.active_seconds)
+
+
+def _answered_by_next_input(ask: Ask, inputs: List[Event]) -> Ask:
+    """The transcript can't say who answered its plain-text ask; T3 Code's next
+    input after the ask does."""
+    following = next((e for e in inputs if e.at >= ask.at), None)
+    if not isinstance(following, Intervention) or following.kind not in (InterventionKind.ANSWER,
+                                                                         InterventionKind.FOLLOW_UP):
+        return ask
+    return Ask(ask.at, ask.ask_type, ask.text_hash, ask.length, ask.classifier_version, following.responder,
+               following.at)
 
 
 def _merge_pair(provider: SessionRecord, t3: SessionRecord) -> _Combined:

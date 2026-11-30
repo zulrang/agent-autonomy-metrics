@@ -1,0 +1,122 @@
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from agent_autonomy_metrics.metrics import EventRow, TurnRow, median, p90, runs_and_waits
+
+T0 = datetime(2026, 11, 20, 9, tzinfo=timezone.utc)
+
+
+def at(minutes):
+    return T0 + timedelta(minutes=minutes)
+
+
+def ev(minutes, kind, subkind=None, responder="human", resolved=None):
+    return EventRow("t", at(minutes), kind, subkind, responder, None, None if resolved is None else at(resolved))
+
+
+def turn(start, end, tools=1):
+    return TurnRow("t", at(start), at(end), tools)
+
+
+class AutonomousRunTest(unittest.TestCase):
+    """ADR-0024: runs end only at Stops a human resolved."""
+
+    def test_orchestrator_and_rule_resolved_stops_do_not_end_a_run(self):
+        events = [ev(0, "assignment"),
+                  ev(10, "intervention", "answer", responder="orchestrator"),
+                  ev(12, "permission_request", "approved", responder="automated", resolved=12),
+                  ev(30, "intervention", "follow_up")]
+        turns = [turn(0, 8, 3), turn(10, 20, 2), turn(30, 35)]
+        runs, waits = runs_and_waits("t", events, turns)
+        self.assertEqual([(at(0), at(20)), (at(30), at(35))], [(r.started_at, r.ended_at) for r in runs])
+        self.assertEqual(18 * 60, runs[0].active_seconds)
+        self.assertEqual((2, 5), (runs[0].turns, runs[0].tool_calls))
+        self.assertEqual([600.0], [w.seconds for w in waits])
+
+    def test_steer_does_not_end_a_run_and_interrupt_has_no_latency(self):
+        events = [ev(0, "assignment"), ev(3, "intervention", "steer"), ev(6, "intervention", "interrupt"),
+                  ev(9, "intervention", "follow_up")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 6), turn(9, 12)])
+        self.assertEqual([(at(0), at(6)), (at(9), at(12))], [(r.started_at, r.ended_at) for r in runs],
+                         "an interrupt ends the run without adding an empty one")
+        self.assertEqual([180.0], [w.seconds for w in waits], "the wait after the interrupt is the human's")
+
+    def test_a_human_permission_decision_is_a_stop_a_human_resolved(self):
+        events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=7)]
+        runs, waits = runs_and_waits("t", events, [turn(0, 10)])
+        self.assertEqual([at(5), at(10)], [r.ended_at for r in runs])
+        self.assertEqual([120.0], [w.seconds for w in waits])
+
+    def test_a_tree_an_orchestrator_assigned_has_no_run_until_a_human_steps_in(self):
+        events = [ev(0, "assignment", responder="orchestrator"), ev(20, "intervention", "follow_up")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 10), turn(20, 25)])
+        self.assertEqual([(at(20), at(25))], [(r.started_at, r.ended_at) for r in runs])
+        self.assertEqual([600.0], [w.seconds for w in waits])
+
+    def test_a_resumed_conversation_starts_a_new_run_after_a_wait(self):
+        events = [ev(0, "assignment"), ev(1440, "assignment")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 1), turn(1440, 1441)])
+        self.assertEqual([(at(0), at(1)), (at(1440), at(1441))], [(r.started_at, r.ended_at) for r in runs])
+        self.assertEqual([1439 * 60.0], [w.seconds for w in waits])
+
+    @given(st.lists(st.tuples(st.integers(0, 500), st.sampled_from(
+        ["answer", "follow_up", "interrupt", "steer", "perm"]), st.sampled_from(["human", "orchestrator"])),
+        max_size=12), st.lists(st.tuples(st.integers(0, 500), st.integers(0, 30)), max_size=12))
+    def test_runs_and_waits_never_overlap_and_active_time_fits_in_wall_time(self, raw_events, raw_turns):
+        events = [ev(0, "assignment")]
+        for minute, kind, responder in sorted(raw_events):
+            if kind == "perm":
+                events.append(ev(minute, "permission_request", "approved", responder=responder, resolved=minute + 1))
+            else:
+                events.append(ev(minute, "intervention", kind, responder=responder))
+        turns = [turn(s, s + d) for s, d in sorted(raw_turns)]
+        runs, waits = runs_and_waits("t", events, turns)
+        for r in runs:
+            self.assertLessEqual(r.started_at, r.ended_at)
+            self.assertTrue(r.ended_at > r.started_at or r.turns, "no empty runs")
+            self.assertLessEqual(r.active_seconds, (r.ended_at - r.started_at).total_seconds() * max(1, len(turns)))
+        spans = sorted((r.started_at, r.ended_at) for r in runs)
+        for (a_start, a_end), (b_start, _) in zip(spans, spans[1:]):
+            self.assertLessEqual(a_end, b_start)
+        self.assertTrue(all(w.seconds >= 0 for w in waits))
+
+
+class PercentileTest(unittest.TestCase):
+    @given(st.lists(st.floats(-1e6, 1e6, allow_nan=False), min_size=1))
+    def test_median_and_p90_are_observed_order_statistics_in_range(self, values):
+        self.assertTrue(min(values) <= median(values) <= max(values))
+        self.assertIn(p90(values), values)
+        self.assertLessEqual(sum(v <= p90(values) for v in values) / len(values), 1.0)
+        self.assertGreaterEqual(sum(v <= p90(values) for v in values) / len(values), 0.9)
+
+    def test_empty(self):
+        self.assertIsNone(median([]))
+        self.assertIsNone(p90([]))
+
+
+class RecurringDecisionTest(unittest.TestCase):
+    def store(self, repos):
+        from agent_autonomy_metrics.metrics import SessionRow, Store, Tree
+        trees, sessions, events = {}, [], []
+        for i, repo in enumerate(repos):
+            key = f"t{i}"
+            trees[key] = Tree(key, "h", "claude_code", repo, at(i), "human")
+            sessions.append(SessionRow(key, key, at(i), "e1", repo, 0, None, None, 0))
+            events.append(EventRow(key, at(i), "ask", "plain_text", "human", "0123456789abcdef", None))
+        events.append(EventRow("t0", at(9), "ask", "plain_text", "human", "0123456789abcdef", None))
+        return Store(trees, tuple(sessions), (), tuple(events), (), (), (), ())
+
+    def window(self):
+        from agent_autonomy_metrics.metrics import Window
+        return Window(date(2026, 11, 1), date(2026, 11, 30))
+
+    def test_matches_need_the_same_known_repository(self):
+        from agent_autonomy_metrics.metrics import recurring_decisions
+        found, repeats = recurring_decisions(self.store(["unknown", "unknown", "example-org/a"]), self.window())
+        self.assertEqual([], found)
+        self.assertEqual(1, repeats, "repeat asks within a tree still count without a repository")
+        found, _ = recurring_decisions(self.store(["example-org/a", "example-org/a", "example-org/b"]), self.window())
+        self.assertEqual([("example-org/a", 2, 3)], [(d.repository, d.trees, d.asks) for d in found])

@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from ..collect import CollectContext, CollectedSession, SourceResult
 from ..config import SourceConfig
 from ..model import GhPost, Responder, SessionRef, SessionRole, SourceKind, Tokens, Turn
-from ..privacy import Salt
+from ..privacy import Hasher
 from .common import commit_shas_from, gh_post_from_command, modified_since, pr_refs_in, read_json_lines, to_utc
 from .inputs import InputLog
 
@@ -107,7 +107,7 @@ class _Pending:
 
 @dataclass
 class _Rollout:
-    salt: Salt
+    salt: Hasher
     markers: bool
     first_at: Optional[datetime] = None
     last_at: Optional[datetime] = None
@@ -260,7 +260,7 @@ def _role(source: Any, meta: Dict[str, Any]) -> Tuple[SessionRole, Optional[Sess
     return SessionRole.UNKNOWN, None
 
 
-def read_rollout(path: Path, salt: Salt) -> Optional[CollectedSession]:
+def read_rollout(path: Path, salt: Hasher) -> Optional[CollectedSession]:
     lines = [line for _, line in read_json_lines(path)]
     r = _Rollout(salt, _has_turn_markers(lines))
     input_kind = _input_kind(lines)
