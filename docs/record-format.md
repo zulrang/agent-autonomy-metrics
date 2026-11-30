@@ -58,6 +58,8 @@ A second run on the same date replaces that date's batch. Records the earlier ru
 | `turns` | Turn. |
 | `prs`, `findings`, `comments` | PR, Bugbot finding, and PR comment or review with its attribution (ADR-0015). |
 | `links` | PR to Session tree link with its link method (ADR-0016). |
+
+A comment's attribution (ADR-0015) is `agent` with evidence `marker`, `returned_id` (a transcript holds the comment's ID from a posting call's output) or `posting_call`, else `human (inferred)`. A posting call for a PR vouches for at most one comment: the earliest comment created within five minutes after it that has no other evidence. A human reply nearby therefore stays `human (inferred)`, and the human share stays an upper bound.
 | `runs` | Source within a run record. |
 
 When a T3 Code thread joins a provider transcript, T3 Code supplies the Assignment, Interventions, structured Asks and permission decisions, and the transcript supplies turns, tokens, cost, plain-text Asks and linking evidence (ADR-0009, ADR-0010).

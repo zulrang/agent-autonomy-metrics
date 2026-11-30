@@ -1,10 +1,11 @@
 import unittest
+from dataclasses import replace
 from datetime import timedelta
 
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agent_autonomy_metrics.linking import Evidence, LinkMethod, attribute, link_pr
+from agent_autonomy_metrics.linking import Evidence, LinkMethod, attribute, attribute_all, link_pr
 from agent_autonomy_metrics.model import Comment, CommentKind, GhPost, PrRecord, PrState, utc
 from agent_autonomy_metrics.sessions import combine
 from tests.test_merge import H, session
@@ -60,11 +61,21 @@ class AttributionTest(unittest.TestCase):
         self.assertFalse(attribute(comment(), PR, s).is_agent)
 
     @given(st.integers(-1000, 1000))
-    def test_posting_call_counts_only_near_the_comment_time(self, offset):
+    def test_posting_call_counts_only_just_before_the_comment(self, offset):
         at = utc(2026, 11, 1, 12)
-        s = combine([with_posts(session("s"), GhPost(at + timedelta(seconds=offset), "example-org/example-repo#7"))])
-        result = attribute(comment(at=at), PR, s)
-        self.assertEqual(abs(offset) <= 300, result.is_agent)
+        s = combine([with_posts(session("s"), GhPost(at - timedelta(seconds=offset), "example-org/example-repo#7"))])
+        result = attribute_all([replace(PR, comments=(comment(at=at),))], s)[(PR.native_id, "issue_comment", "100")]
+        self.assertEqual(0 <= offset <= 300, result.is_agent)
+
+    @given(st.lists(st.integers(0, 600), min_size=1, max_size=6), st.lists(st.integers(0, 600), max_size=4))
+    def test_each_posting_call_vouches_for_at_most_one_comment(self, comment_offsets, post_offsets):
+        base = utc(2026, 11, 1, 12)
+        pr = replace(PR, comments=tuple(comment(str(i), base + timedelta(seconds=o))
+                                        for i, o in enumerate(comment_offsets)))
+        posts = [GhPost(base + timedelta(seconds=o), PR.native_id) for o in post_offsets]
+        result = attribute_all([pr], combine([with_posts(session("s"), *posts)]))
+        agents = sum(a.is_agent for a in result.values())
+        self.assertLessEqual(agents, len(posts), "a human reply near a post stays human (ADR-0015 upper bound)")
 
     def test_no_evidence_means_human_inferred(self):
         self.assertEqual("human (inferred)", attribute(comment(), PR, combine([session("s")])).label)
