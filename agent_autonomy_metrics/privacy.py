@@ -61,9 +61,19 @@ def normalize_text(text: str) -> str:
 
 
 def _read_salt(path: Path) -> Salt:
-    text = path.read_text(encoding="ascii").strip()
+    """Read a salt, tolerating the encodings a hand copy on Windows can produce."""
+    raw = path.read_bytes()
+    text = ""
+    for encoding in ("utf-8-sig", "utf-16"):
+        try:
+            text = raw.decode(encoding).strip()
+        except UnicodeDecodeError:
+            continue
+        if _SALT_RE.match(text):
+            break
     if not _SALT_RE.match(text):
-        raise SaltMissing(f"{path} is not a salt file (expected 64 hex characters)")
+        raise SaltMissing(f"{path} is not a salt file (expected 64 hex characters). "
+                          "Copy it again from the central host as a plain file, for example with scp.")
     return Salt(bytes.fromhex(text))
 
 
@@ -93,19 +103,28 @@ def load_salt(config: Config, *, create: bool) -> Salt:
 
 # --- repository identity (ADR-0029) -------------------------------------
 
-_REMOTE_PATH_RE = re.compile(r"[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+_SEGMENT = r"([A-Za-z0-9_.-]+)"
+_NETWORK_URL_RE = re.compile(
+    r"^(?:https?|ssh|git|git\+ssh|ssh\+git)://(?:[^@/\s]+@)?[^/\s]+/+" + _SEGMENT + "/" + _SEGMENT + r"/?$")
+_SCP_LIKE_RE = re.compile(r"^(?:[^@/\s]+@)?[^:/\\\s]{2,}:(?!/)" + _SEGMENT + "/" + _SEGMENT + r"/?$")
 
 
 def owner_name_from_remote(url: str) -> Optional[str]:
-    """`owner/name` from a git remote URL, dropping host, scheme and credentials."""
-    url = url.strip()
-    if not url or "/" not in url and ":" not in url:
-        return None
-    match = _REMOTE_PATH_RE.search(url)
+    """`owner/name` from a network git remote, dropping host, scheme and credentials.
+
+    Only `<scheme>://[user@]host/owner/name` and scp-like `[user@]host:owner/name`
+    qualify. Local paths, `file://` URLs, drive letters and remotes whose path
+    isn't exactly two segments return None, so the caller falls back to a
+    keyed hash: a path could hold a user name (ADR-0029).
+    """
+    text = url.strip()
+    match = _NETWORK_URL_RE.match(text) or _SCP_LIKE_RE.match(text)
     if match is None:
         return None
     owner, name = match.group(1), match.group(2)
-    if owner in (".", "..") or name in (".", ".."):
+    if name.endswith(".git"):
+        name = name[:-4]
+    if not name or owner in (".", "..") or name in (".", ".."):
         return None
     return f"{owner}/{name}"
 

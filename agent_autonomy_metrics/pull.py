@@ -31,6 +31,11 @@ from .model import format_time
 
 Runner = Callable[[Sequence[str]], int]
 
+# A member that accepts the connection and then hangs must not stall the
+# other hosts' pulls or the merge.
+SSH_OPTIONS = ["-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"]
+SCP_TIMEOUT_SECONDS = 1800
+
 
 @dataclass(frozen=True)
 class PullResult:
@@ -51,17 +56,20 @@ def remote_path(target: PullTarget) -> str:
 
 
 def scp_pull_command(target: PullTarget, local_dir: Path) -> List[str]:
-    return ["scp", "-B", "-q", "-r", f"{target.ssh_target}:{remote_path(target)}", str(local_dir)]
+    return ["scp", "-B", "-q", *SSH_OPTIONS, "-r", f"{target.ssh_target}:{remote_path(target)}", str(local_dir)]
 
 
 def scp_receipt_command(target: PullTarget, receipts_dir: Path) -> List[str]:
     """Copies the local `pulled/` directory into the host's batch directory,
     adding to any receipts already there."""
-    return ["scp", "-B", "-q", "-r", str(receipts_dir), f"{target.ssh_target}:{remote_path(target)}"]
+    return ["scp", "-B", "-q", *SSH_OPTIONS, "-r", str(receipts_dir), f"{target.ssh_target}:{remote_path(target)}"]
 
 
 def run_command(argv: Sequence[str]) -> int:
-    return subprocess.run(list(argv), check=False).returncode
+    try:
+        return subprocess.run(list(argv), check=False, timeout=SCP_TIMEOUT_SECONDS).returncode
+    except subprocess.TimeoutExpired:
+        return 124
 
 
 def _validate(path: Path, host_label: str) -> None:
@@ -113,8 +121,8 @@ def pull_one(config: Config, target: PullTarget, runner: Runner = run_command, *
             return PullResult(target.host_label, (), "no batch directory on the remote host")
         dest = config.destination_dir / target.host_label
         dest.mkdir(parents=True, exist_ok=True)
-        receipts = staging_root / RECEIPT_DIR
-        receipts.mkdir()
+        receipts = staging_root / ".receipts" / RECEIPT_DIR
+        receipts.mkdir(parents=True)
         copied: List[str] = []
         error = ""
         for path in sorted(staged.iterdir()):
@@ -139,5 +147,12 @@ def pull_one(config: Config, target: PullTarget, runner: Runner = run_command, *
 
 
 def pull_all(config: Config, runner: Runner = run_command) -> List[PullResult]:
+    """Pull every host. One host's failure never stops the others."""
     config.destination_dir.mkdir(parents=True, exist_ok=True)
-    return [pull_one(config, target, runner) for target in config.pull]
+    results = []
+    for target in config.pull:
+        try:
+            results.append(pull_one(config, target, runner))
+        except Exception as exc:  # noqa: BLE001 - isolate each host
+            results.append(PullResult(target.host_label, (), f"{type(exc).__name__}: {exc}"))
+    return results

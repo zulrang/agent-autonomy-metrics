@@ -60,6 +60,15 @@ class WriteBatchTest(TempDirTestCase):
         for part in ("workstation-b", "2026-11-01.jsonl", "99", "line 1"):
             self.assertIn(part, message)
 
+    def test_any_damaged_line_is_a_batch_error_naming_file_and_line(self):
+        path = batch_path(self.tmp, "workstation-b", DAY)
+        path.parent.mkdir(parents=True)
+        for damage in (b"[1, 2]", b'{"record": "run", "schema_version": 1, "collected_at": 5}', b"\xff\xfe{",
+                       b"not json"):
+            path.write_bytes(b"\n" + damage + b"\n")
+            with self.subTest(damage=damage), self.assertRaisesRegex(BatchError, "line 2"):
+                list(read_batch(path))
+
     def test_batch_files_lists_only_dated_jsonl(self):
         write_batch(self.tmp, "a", DAY, [])
         write_batch(self.tmp, "b", DAY, [])

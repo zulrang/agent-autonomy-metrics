@@ -14,11 +14,11 @@ ExecStart='/usr/bin/python3' '/opt/aam/aam.py' '--config' '/etc/aam/config.json'
 Description=agent-autonomy-metrics daily run
 
 [Timer]
-OnCalendar=*-*-* 04:00:00
+OnCalendar=*-*-* 03:00:00
 Persistent=true
 
 [Install]
 WantedBy=timers.target
 
 # Option 2: cron. Add this line with `crontab -e`:
-# 0 4 * * * '/usr/bin/python3' '/opt/aam/aam.py' '--config' '/etc/aam/config.json' 'run-daily'
+# 0 3 * * * '/usr/bin/python3' '/opt/aam/aam.py' '--config' '/etc/aam/config.json' 'run-daily'

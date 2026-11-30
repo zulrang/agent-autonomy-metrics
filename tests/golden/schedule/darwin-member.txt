@@ -15,6 +15,6 @@
     <string>run-daily</string>
   </array>
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
 </dict>
 </plist>

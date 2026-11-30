@@ -241,8 +241,9 @@ class Tokens:
 class GhPost:
     """A GitHub posting call seen in a transcript (ADR-0015 transcript evidence).
 
-    `pr` is `owner/name#n` when the call names its PR, `refs` holds the
-    comment and review IDs the call returned.
+    `pr` is `owner/name#n` when the call names its PR. `refs` holds the
+    comments and reviews the call returned, as `<comment kind>:<id>`, because
+    issue comments, review comments and reviews number their IDs separately.
     """
 
     at: datetime
@@ -416,6 +417,10 @@ class PrRecord:
         if self.head_branch_hash is not None:
             _require(KEYED_HASH_RE.match(self.head_branch_hash) is not None, "head_branch_hash is a keyed hash")
         _require(self.schema_version in KNOWN_SCHEMA_VERSIONS, "unknown schema_version")
+        comment_keys = [(c.kind, c.comment_id) for c in self.comments]
+        _require(len(set(comment_keys)) == len(comment_keys), "a PR lists each comment once")
+        bug_ids = [f.bug_id for f in self.findings]
+        _require(len(set(bug_ids)) == len(bug_ids), "a PR lists each finding once")
 
     @property
     def native_id(self) -> str:
@@ -492,6 +497,9 @@ def parse_time(value: str) -> datetime:
     text = value.strip()
     if text.endswith("Z"):
         text = text[:-1] + "+00:00"
+    fraction = re.fullmatch(r"(.*T\d\d:\d\d:\d\d)\.(\d+)(.*)", text)
+    if fraction:  # Python 3.9 parses only 3 or 6 fractional digits
+        text = f"{fraction.group(1)}.{(fraction.group(2) + '000000')[:6]}{fraction.group(3)}"
     parsed = datetime.fromisoformat(text)
     if parsed.tzinfo is None:
         raise ValueError(f"timestamp {value!r} has no timezone")

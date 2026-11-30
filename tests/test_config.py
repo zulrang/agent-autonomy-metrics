@@ -138,6 +138,12 @@ class ConfigValidationTest(unittest.TestCase):
             parse_config(base_config(isolated=True, pull=pull))
         self.assertEqual(HostKind.CENTRAL, parse_config(base_config(pull=pull)).host_kind)
 
+    def test_pull_is_a_non_empty_list_or_absent(self):
+        with self.assertRaisesRegex(ConfigError, "^pull: must list at least one host"):
+            parse_config(base_config(pull=[]))
+        with self.assertRaisesRegex(ConfigError, "^pull: expected list"):
+            parse_config(base_config(isolated=True, pull=None))
+
     def test_pull_cannot_list_this_host(self):
         pull = [{"host_label": "workstation-a", "ssh_target": "a.example", "remote_destination_dir": "out",
                  "expected_sources": []}]

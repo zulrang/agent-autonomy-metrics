@@ -61,7 +61,7 @@ CREATE TABLE findings (
 CREATE TABLE comments (
   pr_key TEXT NOT NULL, comment_id TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL,
   review_state TEXT, author_is_bot INTEGER NOT NULL, is_bugbot INTEGER NOT NULL, attribution TEXT,
-  evidence TEXT, agent_id TEXT, PRIMARY KEY (pr_key, comment_id)
+  evidence TEXT, agent_id TEXT, PRIMARY KEY (pr_key, kind, comment_id)
 );
 CREATE TABLE links (
   pr_key TEXT NOT NULL, tree_key TEXT NOT NULL, link_method TEXT NOT NULL, PRIMARY KEY (pr_key, tree_key)
@@ -172,7 +172,7 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
                 db.execute("INSERT INTO findings VALUES (?,?,?,?,?,?)", (
                     pr.native_id, f.bug_id, f.severity.value, _t(f.created_at), f.outcome.value, _t(f.fixed_at)))
             for c in pr.comments:
-                a = attributions.get((pr.native_id, c.comment_id))
+                a = attributions.get((pr.native_id, c.kind.value, c.comment_id))
                 db.execute("INSERT INTO comments VALUES (?,?,?,?,?,?,?,?,?,?)", (
                     pr.native_id, c.comment_id, c.kind.value, _t(c.created_at), c.review_state,
                     int(c.author_is_bot), int(c.is_bugbot),

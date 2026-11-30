@@ -33,9 +33,13 @@ class LinkTest(unittest.TestCase):
         self.assertEqual([LinkMethod.HEAD_SHA], [l.method for l in link_pr(PR, combine([by_sha]))])
         self.assertEqual([], link_pr(PR, combine([session("none")])))
 
-    def test_branch_and_sha_need_the_same_repository(self):
+    def test_a_different_known_repository_blocks_branch_and_sha_matches(self):
         other = session("b", branch_hash=H, repository="example-org/other")
         self.assertEqual([], link_pr(PR, combine([other])))
+
+    def test_a_hashed_repository_still_links_by_branch(self):
+        hashed = session("b", branch_hash=H, repository="h:" + H)
+        self.assertEqual([LinkMethod.BRANCH], [l.method for l in link_pr(PR, combine([hashed]))])
 
     def test_pr_url_for_a_longer_number_does_not_link(self):
         self.assertEqual([], link_pr(PR, combine([session("u", pr_refs=("example-org/example-repo#70",))])))
@@ -48,8 +52,12 @@ class AttributionTest(unittest.TestCase):
         self.assertEqual("agent (evidence: marker)", a.label)
 
     def test_returned_comment_id_is_agent_evidence(self):
-        s = combine([with_posts(session("s"), GhPost(utc(2026, 11, 9), None, ("100",)))])
+        s = combine([with_posts(session("s"), GhPost(utc(2026, 11, 9), None, ("issue_comment:100",)))])
         self.assertEqual(Evidence.RETURNED_ID, attribute(comment(), PR, s).evidence)
+
+    def test_returned_id_of_another_comment_kind_is_not_evidence(self):
+        s = combine([with_posts(session("s"), GhPost(utc(2026, 11, 9), None, ("review:100",)))])
+        self.assertFalse(attribute(comment(), PR, s).is_agent)
 
     @given(st.integers(-1000, 1000))
     def test_posting_call_counts_only_near_the_comment_time(self, offset):

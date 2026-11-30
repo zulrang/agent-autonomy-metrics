@@ -11,7 +11,9 @@ from .config import Config, HostKind
 
 LAUNCHD_LABEL = "io.github.agent-autonomy-metrics.daily"
 TASK_NAME = "agent-autonomy-metrics daily"
-DAILY_HOUR = 4
+# Members collect first and the central host pulls later, so a pull never
+# races a member's batch write (Windows refuses to replace an open file).
+DAILY_HOUR = {HostKind.MEMBER: 3, HostKind.ISOLATED: 4, HostKind.CENTRAL: 5}
 
 
 def _quote_posix(value: str) -> str:
@@ -32,6 +34,7 @@ def describe(config: Config) -> str:
 
 
 def snippet(config: Config, *, platform: str, python: str, runner: str, config_path: str) -> str:
+    hour = DAILY_HOUR[config.host_kind]
     argv = [python, runner, "--config", config_path, "run-daily"]
     header = describe(config)
     if platform == "win32":
@@ -39,7 +42,7 @@ def snippet(config: Config, *, platform: str, python: str, runner: str, config_p
         return "\n".join([
             f"REM {header}",
             "REM Run once in a Command Prompt. Uses a fixed python.exe path, not the Store stub.",
-            f'schtasks /Create /TN "{TASK_NAME}" /SC DAILY /ST {DAILY_HOUR:02d}:00 '
+            f'schtasks /Create /TN "{TASK_NAME}" /SC DAILY /ST {hour:02d}:00 '
             f'/TR "\\"{python}\\" {quoted}"',
         ]) + "\n"
     if platform == "darwin":
@@ -59,7 +62,7 @@ def snippet(config: Config, *, platform: str, python: str, runner: str, config_p
             args,
             "  </array>",
             "  <key>StartCalendarInterval</key>",
-            f"  <dict><key>Hour</key><integer>{DAILY_HOUR}</integer><key>Minute</key><integer>0</integer></dict>",
+            f"  <dict><key>Hour</key><integer>{hour}</integer><key>Minute</key><integer>0</integer></dict>",
             "</dict>",
             "</plist>",
         ]) + "\n"
@@ -81,14 +84,14 @@ def snippet(config: Config, *, platform: str, python: str, runner: str, config_p
         "Description=agent-autonomy-metrics daily run",
         "",
         "[Timer]",
-        f"OnCalendar=*-*-* {DAILY_HOUR:02d}:00:00",
+        f"OnCalendar=*-*-* {hour:02d}:00:00",
         "Persistent=true",
         "",
         "[Install]",
         "WantedBy=timers.target",
         "",
         "# Option 2: cron. Add this line with `crontab -e`:",
-        f"# 0 {DAILY_HOUR} * * * {command}",
+        f"# 0 {hour} * * * {command}",
     ]) + "\n"
 
 

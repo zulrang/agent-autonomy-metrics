@@ -21,8 +21,8 @@ class FakeScp:
 
     def __call__(self, argv):
         self.calls.append(list(argv))
-        assert argv[:5] == ["scp", "-B", "-q", "-r", argv[4]]
-        src, dst = argv[4], argv[5]
+        assert argv[:3] == ["scp", "-B", "-q"] and "-r" in argv
+        src, dst = argv[-2], argv[-1]
         if ":" in src and not Path(src).exists():
             remote = self.home / src.split(":", 1)[1]
             if not remote.is_dir():
@@ -54,9 +54,9 @@ class PullTest(TempDirTestCase):
     def test_remote_path_drops_home_prefix_for_cmd_exe(self):
         target = self.central.pull[0]
         self.assertEqual("agent-autonomy-metrics/out/workstation-a", remote_path(target))
-        self.assertEqual(["scp", "-B", "-q", "-r",
-                          "workstation-a.example:agent-autonomy-metrics/out/workstation-a", "x"],
-                         scp_pull_command(target, Path("x")))
+        command = scp_pull_command(target, Path("x"))
+        self.assertEqual(["workstation-a.example:agent-autonomy-metrics/out/workstation-a", "x"], command[-2:])
+        self.assertIn("ConnectTimeout=30", command)
 
     def test_pull_receipt_lets_the_member_prune_and_the_central_host_keeps_everything(self):
         old = self.member_batch(OLD)
@@ -87,6 +87,25 @@ class PullTest(TempDirTestCase):
         self.assertIn("workstation-z", result.error)
         self.assertFalse(batch_path(self.central.destination_dir, "workstation-a", OLD).exists())
         self.assertFalse(receipt_path(path).exists())
+
+    def test_a_damaged_batch_is_refused_and_other_hosts_still_pull(self):
+        self.member_batch(OLD)
+        damaged = self.member_out / "workstation-a" / "2026-11-02.jsonl"
+        damaged.write_bytes(b"\xff{not a record\n")
+        [result] = pull_all(self.central, FakeScp(self.remote_home))
+        self.assertIn("2026-11-02.jsonl", result.error)
+        self.assertEqual(("2026-11-01.jsonl",), result.copied)
+        self.assertFalse(receipt_path(damaged).exists())
+
+    def test_a_host_labelled_like_the_receipt_directory_still_pulls(self):
+        central = self.make_config(
+            host_label="central-a", destination_dir=str(self.tmp / "c2"),
+            pull=[{"host_label": "pulled", "ssh_target": "p.example",
+                   "remote_destination_dir": "~/agent-autonomy-metrics/out", "expected_sources": []}])
+        record = RunRecord("pulled", NOW, NOW, ())
+        write_batch(self.member_out, "pulled", OLD, [record])
+        [result] = pull_all(central, FakeScp(self.remote_home))
+        self.assertEqual(("", ("2026-11-01.jsonl",)), (result.error, result.copied))
 
     def test_unreachable_host_reports_an_error(self):
         [result] = pull_all(self.central, FakeScp(self.tmp / "nowhere"))

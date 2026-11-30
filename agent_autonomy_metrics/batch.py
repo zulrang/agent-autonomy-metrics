@@ -52,22 +52,30 @@ def batch_date(path: Path):
 
 
 def read_batch(path: Path) -> Iterator[BatchLine]:
+    """Yield every record in a batch. Any unreadable line raises a `BatchError`
+    that names the host, file and line, never another exception type."""
     host = path.parent.name
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        for number, raw in enumerate(handle, start=1):
-            text = raw.strip()
+    try:
+        raw_lines = path.read_bytes().split(b"\n")
+    except OSError as exc:
+        raise BatchError(f"host {host}, file {path}: cannot read ({exc.strerror})") from None
+    for number, raw in enumerate(raw_lines, start=1):
+        try:
+            text = raw.decode("utf-8").strip()
             if not text:
                 continue
-            try:
-                data = json.loads(text)
-                record = decode(data)
-            except UnknownSchemaVersion as exc:
-                raise BatchError(
-                    f"host {host}, file {path}, line {number}: record has schema_version {exc.version!r}, "
-                    "which this version does not know. Upgrade agent-autonomy-metrics on this host.") from None
-            except (ValueError, KeyError, TypeError) as exc:
-                raise BatchError(f"host {host}, file {path}, line {number}: unreadable record ({exc})") from None
-            yield BatchLine(path, number, record)
+            data = json.loads(text)
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+            record = decode(data)
+        except UnknownSchemaVersion as exc:
+            raise BatchError(
+                f"host {host}, file {path}, line {number}: record has schema_version {exc.version!r}, "
+                "which this version does not know. Upgrade agent-autonomy-metrics on this host.") from None
+        except Exception as exc:  # noqa: BLE001 - any damage to a line is reported the same way
+            raise BatchError(f"host {host}, file {path}, line {number}: unreadable record "
+                             f"({type(exc).__name__}: {exc})") from None
+        yield BatchLine(path, number, record)
 
 
 def write_batch(destination_dir: Path, host_label: str, day: date, records: Sequence[Record]) -> Path:

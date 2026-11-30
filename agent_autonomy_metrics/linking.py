@@ -25,7 +25,11 @@ class Link:
 
 
 def _same_repo(session: Session, pr: PrRecord) -> bool:
-    return session.repository == pr.repository
+    """False only when the Session's repository is a known `owner/name` that
+    differs from the PR's. A hashed or missing repository doesn't block a
+    branch or SHA match (ADR-0016)."""
+    known = session.repository is not None and not session.repository.startswith("h:")
+    return not known or session.repository == pr.repository
 
 
 def link_pr(pr: PrRecord, sessions: Sequence[Session]) -> List[Link]:
@@ -70,7 +74,7 @@ def attribute(comment: Comment, pr: PrRecord, sessions: Sequence[Session]) -> At
     if comment.has_agent_marker:
         return Attribution(True, Evidence.MARKER, comment.agent_id)
     posts = [p for s in sessions for p in s.gh_posts]
-    if any(comment.comment_id in p.refs for p in posts):
+    if any(f"{comment.kind.value}:{comment.comment_id}" in p.refs for p in posts):
         return Attribution(True, Evidence.RETURNED_ID, None)
     for post in posts:
         if post.pr == pr.native_id and abs(
@@ -79,11 +83,12 @@ def attribute(comment: Comment, pr: PrRecord, sessions: Sequence[Session]) -> At
     return HUMAN_INFERRED
 
 
-def attribute_all(prs: Sequence[PrRecord], sessions: Sequence[Session]) -> Dict[Tuple[str, str], Attribution]:
-    """Attribution for every non-bot comment, keyed by (PR, comment id)."""
+def attribute_all(prs: Sequence[PrRecord],
+                  sessions: Sequence[Session]) -> Dict[Tuple[str, str, str], Attribution]:
+    """Attribution for every non-bot comment, keyed by (PR, comment kind, comment id)."""
     result = {}
     for pr in prs:
         for comment in pr.comments:
             if not comment.author_is_bot:
-                result[(pr.native_id, comment.comment_id)] = attribute(comment, pr, sessions)
+                result[(pr.native_id, comment.kind.value, comment.comment_id)] = attribute(comment, pr, sessions)
     return result

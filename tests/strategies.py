@@ -115,7 +115,8 @@ def session_records(draw, host_label=None, source=None, native_id=None, collecte
                                                                max_size=2, unique=True))),
         gh_posts=() if counts_only else tuple(draw(st.lists(
             st.builds(GhPost, times, st.none() | st.just("example-org/x#1"),
-                      st.lists(st.from_regex(r"\A[0-9]{1,9}\Z"), max_size=2).map(tuple)), max_size=2))),
+                      st.lists(st.from_regex(r"\A(issue_comment|review|review_comment):[0-9]{1,9}\Z"),
+                               max_size=2).map(tuple)), max_size=2))),
         events=evs,
         turns=trs,
         summary=summarize(evs, trs),

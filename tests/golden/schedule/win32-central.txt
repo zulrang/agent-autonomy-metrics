@@ -1,3 +1,3 @@
 REM Daily job for host 'central-a' (central): collect, pull, merge.
 REM Run once in a Command Prompt. Uses a fixed python.exe path, not the Store stub.
-schtasks /Create /TN "agent-autonomy-metrics daily" /SC DAILY /ST 04:00 /TR "\"C:\Python39\python.exe\" C:\aam\aam.py --config C:\aam\config.json run-daily"
+schtasks /Create /TN "agent-autonomy-metrics daily" /SC DAILY /ST 05:00 /TR "\"C:\Python39\python.exe\" C:\aam\aam.py --config C:\aam\config.json run-daily"

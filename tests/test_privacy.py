@@ -53,6 +53,16 @@ class RepositoryIdentityTest(unittest.TestCase):
     def test_remotes_reduce_to_owner_and_name(self, owner, name, template):
         self.assertEqual(f"{owner}/{name}", owner_name_from_remote(template.format(o=owner, n=name)))
 
+    def test_local_and_single_segment_remotes_are_not_owner_names(self):
+        name = "j" + "doe"
+        for remote in ("/ho" + "me/" + name + "/secret.git", "file:///Us" + "ers/" + name + "/app.git",
+                       "C:/Us" + "ers/" + name + "/repo", "C:\\Us" + "ers\\" + name + "\\repo",
+                       "../" + name + "/repo", "https://git.example/repo.git", "https://git.example/a/b/c.git",
+                       "ext::ssh -i key host %S/a/b", ""):
+            with self.subTest(remote=remote):
+                self.assertIsNone(owner_name_from_remote(remote))
+                self.assertTrue(repository_identity(FIXED_SALT, cwd="relative/x", remote_url=remote).startswith("h:"))
+
     @given(st.sampled_from(["/nonexistent-aam/home/user/src/app", "C:\\Users\\user\\src\\app",
                             "relative/user/x"]))
     def test_without_a_remote_the_path_becomes_a_keyed_hash(self, path):
@@ -101,6 +111,17 @@ class SaltLifecycleTest(TempDirTestCase):
             first = load_salt(config, create=True)
             self.assertEqual(first, load_salt(config, create=False))
             self.assertFalse(str(first.secret.hex()) in str(Path(config.destination_dir)))
+
+    def test_a_salt_copied_with_a_bom_or_as_utf16_still_reads(self):
+        config = self.make_config()
+        config.state_dir.mkdir(parents=True)
+        for data in (b"\xef\xbb\xbf" + FIXED_SALT.secret.hex().encode() + b"\r\n",
+                     (FIXED_SALT.secret.hex() + "\r\n").encode("utf-16")):
+            (config.state_dir / "salt").write_bytes(data)
+            self.assertEqual(FIXED_SALT, load_salt(config, create=False))
+        (config.state_dir / "salt").write_bytes(b"\x00garbage")
+        with self.assertRaisesRegex(SaltMissing, "Copy it again"):
+            load_salt(config, create=False)
 
     def test_member_host_uses_the_copied_salt(self):
         config = self.make_config()

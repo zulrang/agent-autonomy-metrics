@@ -22,7 +22,7 @@ The latest known state of one contributing record of a Session. Natural key: `ho
 | `cost_usd`, `tokens` | The Session's latest totals (ADR-0026). |
 | `pr_refs` | `owner/name#n` for every PR URL seen in the transcript. |
 | `commit_shas` | Commit SHAs seen in git command output, for head-SHA linking. |
-| `gh_posts` | GitHub posting calls seen in the transcript: time, target PR, and the comment or review IDs they returned (ADR-0015). |
+| `gh_posts` | GitHub posting calls seen in the transcript: time, target PR, and the comments or reviews they returned, as `<comment kind>:<id>`, because each kind numbers its IDs separately (ADR-0015). |
 | `events` | Interaction events in time order (ADR-0011). See below. |
 | `turns` | Turn start and end, tool calls, and per-turn tokens when the source reports them. |
 | `summary` | Counters that survive `counts-only`. Keys are `<kind>.<responder>`. |

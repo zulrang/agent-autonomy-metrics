@@ -233,7 +233,9 @@ def parse_config(data: Any) -> Config:
     sqlite_obj.reject_unknown(("copy_fallback", "allow_immutable"))
     sqlite = SqliteOptions(sqlite_obj.get("copy_fallback", bool, True), sqlite_obj.get("allow_immutable", bool, False))
 
-    pull_raw = obj.get("pull", list, None, nullable=True)
+    pull_raw = obj.get("pull", list, None)
+    if pull_raw is not None and not pull_raw:
+        raise ConfigError("pull: must list at least one host, or be left out")
     if pull_raw is not None and isolated:
         raise ConfigError("pull: an isolated host's data never leaves it, so it has no pull section (ADR-0006)")
     pull = tuple(_pull_target(raw, f"pull[{i}]") for i, raw in enumerate(pull_raw or []))
