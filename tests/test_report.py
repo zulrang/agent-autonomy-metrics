@@ -19,7 +19,7 @@ from agent_autonomy_metrics.model import (
     SourceStatus,
     utc,
 )
-from agent_autonomy_metrics.report import metrics_csv, render_html, text_summary, write_report
+from agent_autonomy_metrics.report import metrics_csv, render_html, table_csv, text_summary, write_report
 from agent_autonomy_metrics.sources import claude_code
 from tests.helpers import FIXED_SALT, FIXTURES, TempDirTestCase, assert_golden
 
@@ -73,6 +73,14 @@ class ReportGoldenTest(TempDirTestCase):
         self.assertEqual({"report.html", "metrics.csv", "recurring_decisions.csv", "sessions.csv", "events.csv",
                           "turns.csv", "prs.csv", "findings.csv", "comments.csv", "links.csv", "runs.csv"},
                          {p.name for p in written})
+
+    def test_table_exports_write_null_as_an_empty_cell(self):
+        import csv
+        _, db, _ = self.build()
+        rows = list(csv.DictReader(table_csv(db, "sessions").splitlines()))
+        self.assertTrue(rows)
+        self.assertNotIn("None", {value for row in rows for value in row.values()})
+        self.assertIn("", {row["parent_key"] for row in rows})
 
     def test_comment_share_is_an_upper_bound_beside_coverage(self):
         _, _, report = self.build()
