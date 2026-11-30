@@ -1,0 +1,24 @@
+# Daily job for host 'central-a' (central): collect, pull, merge.
+# Option 1: systemd user timer. Save the two units below, then run:
+#   systemctl --user daemon-reload && systemctl --user enable --now agent-autonomy-metrics.timer
+# ~/.config/systemd/user/agent-autonomy-metrics.service
+[Unit]
+Description=agent-autonomy-metrics daily run
+
+[Service]
+Type=oneshot
+ExecStart='/usr/bin/python3' '/opt/aam/aam.py' '--config' '/etc/aam/config.json' 'run-daily'
+
+# ~/.config/systemd/user/agent-autonomy-metrics.timer
+[Unit]
+Description=agent-autonomy-metrics daily run
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+# Option 2: cron. Add this line with `crontab -e`:
+# 0 5 * * * '/usr/bin/python3' '/opt/aam/aam.py' '--config' '/etc/aam/config.json' 'run-daily'

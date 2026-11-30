@@ -1,0 +1,39 @@
+{
+  "_comment": "Central host (Linux). It collects its own sources, pulls the member hosts listed under `pull`, and builds the merged store. Copy to ~/.config/agent-autonomy-metrics/config.json.",
+  "config_version": 1,
+  "host_label": "central-a",
+  "isolated": false,
+  "privacy_level": "metadata",
+  "backfill_days": 30,
+  "lookback_days": 3,
+  "destination_dir": "~/agent-autonomy-metrics/out",
+  "state_dir": "~/agent-autonomy-metrics/state",
+  "sources": [
+    {"kind": "claude_code", "enabled": true},
+    {"_comment": "T3 Code has no built-in default path: point at its statev2.sqlite.",
+     "kind": "t3_code", "enabled": true, "path": "~/.t3/userdata/statev2.sqlite"},
+    {"kind": "hermes", "label": "default", "enabled": true, "path": "~/.hermes/state.db"},
+    {"kind": "hermes", "label": "work", "enabled": false, "path": "~/.hermes/profiles/work/state.db"},
+    {"kind": "cursor_agent", "enabled": true},
+    {"_comment": "Codex is a one-time historical import: enable, run collect once, then disable.",
+     "kind": "codex", "enabled": false},
+    {"_comment": "Exactly one host per GitHub account reads GitHub (ADR-0017).",
+     "kind": "github", "enabled": true, "owners": ["example-user", "example-org/example-repo"]}
+  ],
+  "sqlite": {"copy_fallback": true, "allow_immutable": false},
+  "pull": [
+    {
+      "host_label": "workstation-a",
+      "ssh_target": "workstation-a.example",
+      "remote_destination_dir": "~/agent-autonomy-metrics/out",
+      "expected_sources": ["claude_code", "t3_code", "cursor_agent"]
+    },
+    {
+      "_comment": "A Windows member host runs the OpenSSH server; pulling uses scp.",
+      "host_label": "workstation-b",
+      "ssh_target": "workstation-b.example",
+      "remote_destination_dir": "~/agent-autonomy-metrics/out",
+      "expected_sources": ["claude_code"]
+    }
+  ]
+}

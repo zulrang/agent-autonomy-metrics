@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.hypothesis/
+# Real config files and collected data never belong in the repo (ADR-0008).
+/config.json
+/out/
+/state/
+*.sqlite
+*.sqlite-*
+*.db

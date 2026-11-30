@@ -3,12 +3,15 @@ status: accepted
 ---
 # Config schema v1
 
+_Amended by ADR-0039, which adds the required `isolated` key._
+
 The config is JSON (ADR-0018) with this shape:
 
 ```json
 {
   "config_version": 1,
   "host_label": "workstation-a",
+  "isolated": false,
   "privacy_level": "metadata",
   "backfill_days": 30,
   "lookback_days": 3,
@@ -27,6 +30,7 @@ The config is JSON (ADR-0018) with this shape:
 ## Fields
 
 - **`host_label`** is a generic name the user picks. It is never derived from the machine's hostname.
+- **`isolated`** is required. It says whether the host is isolated (ADR-0039).
 - **`destination_dir`** is a local directory. Collectors only write locally, and the central host pulls from them (ADR-0020).
 - **`state_dir`** holds the installation's salt and the source watermarks. It must not be inside `destination_dir`, so a pulled or copied output can never carry the salt.
 - **`sources`** may contain several entries of the same `kind`, for example one per Hermes profile. Each is told apart by an optional `label`, which is required when a kind appears more than once.

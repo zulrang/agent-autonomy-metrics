@@ -1,0 +1,3 @@
+REM Daily job for host 'workstation-a' (member): collect (the central host pulls the batches).
+REM Run once in a Command Prompt. Uses a fixed python.exe path, not the Store stub.
+schtasks /Create /TN "agent-autonomy-metrics daily" /SC DAILY /ST 03:00 /TR "\"C:\Python39\python.exe\" C:\aam\aam.py --config C:\aam\config.json run-daily"
