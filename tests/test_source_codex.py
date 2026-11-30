@@ -214,3 +214,6 @@ class BugbotRegressionTest(TempDirTestCase):
                          codex._command_text(["git", "-c", "user.name=x", "commit", "-m", "wip"]))
         self.assertEqual("gh pr comment 3", codex._command_text(["bash", "-lc", "gh pr comment 3"]))
         self.assertEqual("gh pr comment 3", codex._command_text(["/usr/bin/zsh", "-c", "gh pr comment 3"]))
+        self.assertEqual("git commit -m wip",
+                         codex._command_text(["C:\\Program Files\\Git\\bin\\bash.exe", "-lc", "git commit -m wip"]))
+        self.assertEqual("git log", codex._command_text(["/bin/BASH", "-c", "git log"]))

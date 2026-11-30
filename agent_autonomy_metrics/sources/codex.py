@@ -55,7 +55,9 @@ def _command_text(command: Any) -> str:
     unwrapped; `git -c key=value ...` is a command, not a wrapper."""
     if isinstance(command, list) and command:
         parts = [str(c) for c in command]
-        shell = parts[0].replace("\\", "/").rsplit("/", 1)[-1]
+        shell = parts[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if shell.endswith(".exe"):
+            shell = shell[:-4]  # Git Bash and friends on Windows
         if shell in _SHELLS and len(parts) >= 3 and parts[1] in ("-c", "-lc"):
             return parts[2]
         return " ".join(parts)
