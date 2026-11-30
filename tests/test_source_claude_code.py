@@ -2,6 +2,9 @@ import shutil
 import unittest
 from datetime import datetime, timezone
 
+from hypothesis import given
+from hypothesis import strategies as st
+
 from agent_autonomy_metrics.model import (
     Ask,
     AskType,
@@ -183,3 +186,19 @@ class ReadonlyUriTest(unittest.TestCase):
         uri = readonly_uri(Path("/data/proj#1/a?b/state.db"))
         self.assertTrue(uri.startswith("file:/"))
         self.assertIn("proj%231/a%3Fb/state.db?mode=ro", uri)
+
+
+JSON_VALUES = st.recursive(st.none() | st.booleans() | st.integers() | st.text(max_size=5),
+                           lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=8), inner,
+                                                                                        max_size=3), max_leaves=8)
+
+
+class StructuredAskTextTest(unittest.TestCase):
+    @given(JSON_VALUES)
+    def test_any_tool_input_hashes_without_error(self, tool_input):
+        self.assertIsInstance(claude_code.structured_ask_text({"questions": [{"question": "q", "options": tool_input}]}),
+                              str)
+        self.assertIsInstance(claude_code.structured_ask_text(tool_input), str)
+
+    def test_a_string_options_field_is_not_split_into_characters(self):
+        self.assertEqual("q", claude_code.structured_ask_text({"questions": [{"question": "q", "options": "AB"}]}))

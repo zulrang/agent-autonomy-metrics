@@ -90,7 +90,9 @@ def structured_ask_text(tool_input: Any) -> str:
     for q in questions if isinstance(questions, list) else []:
         if not isinstance(q, dict):
             continue
-        options = [o.get("label", "") if isinstance(o, dict) else str(o) for o in q.get("options") or []]
+        raw_options = q.get("options")
+        options = [o.get("label", "") if isinstance(o, dict) else str(o)
+                   for o in (raw_options if isinstance(raw_options, list) else [])]
         parts.append("\x1f".join([str(q.get("question", ""))] + [str(o) for o in options]))
     return "\x1e".join(parts)
 
