@@ -290,9 +290,6 @@ def of_events(events, cls):
     return [e for e in events if isinstance(e, cls)]
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class BugbotRegressionTest(unittest.TestCase):
     def test_a_subagent_without_a_creation_source_is_not_counted_as_an_agent_start(self):
@@ -325,3 +322,7 @@ class BugbotRegressionTest(unittest.TestCase):
         [permission] = [e for e in events if isinstance(e, PermissionRequest)]
         self.assertIsNotNone(ask.answered_at)
         self.assertEqual(PermissionOutcome.APPROVED, permission.outcome)
+
+
+if __name__ == "__main__":
+    unittest.main()
