@@ -16,14 +16,13 @@ Cursor Bugbot findings are identified by their markers (`BUGBOT_REVIEW`, `BUGBOT
 
 _Accepted, decided by Roger, 2026-11-29._
 
-The marker is exactly:
+The marker is an HTML comment on its own line at the end of the post body:
 
 ```
-<!-- agent-authored -->
+<!-- agent-authored: <agent> -->
 ```
 
-- **Placement:** an agent puts the marker on its own line at the end of the body of every PR comment, review and review reply it posts, and of every PR or issue body it writes. The rule lives in the agents' own instructions, outside this repo. This project never writes to GitHub (ADR-0007).
-- **Matching:** the collector matches the exact string anywhere in the body. Matching is case-sensitive, with no pattern and no whitespace variants.
-- **Evidence:** a match attributes the item as `agent (evidence: marker)`.
-- **Absence proves nothing.** Agents may forget the marker. A comment without it falls back to transcript cross-reference, and if that finds nothing, to `human (inferred)`. The human share stays an upper bound.
-- **No back-dating:** comments from before the convention started stay `human (inferred)` unless a transcript cross-reference proves otherwise.
+- **Agent id:** `<agent>` is a short lowercase identifier, such as `claude-code`, `codex`, `hermes` or `cursor`.
+- **Placement:** agents add the marker to every PR comment, review, review reply, and PR or issue body they post. The rule lives in the agents' own instructions, outside this repo. This project never writes to GitHub (ADR-0007).
+- **Matching:** collectors match the prefix `<!-- agent-authored` anywhere in the body. A match attributes the item as `agent (evidence: marker)`. If an id follows the colon (lowercase letters, digits and hyphens, up to the closing `-->`), it is recorded as the item's agent id. A marker with no id, or a malformed id, is still marker evidence, with the agent id left unknown.
+- **Absence proves nothing.** A post without the marker is not assumed to be human. It falls back to the transcript match, and if that fails, to `human (inferred)` under the upper-bound rule above.

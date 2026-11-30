@@ -173,8 +173,12 @@ The judgment of whether a PR comment or review was posted by an agent (with the 
 _Avoid_: authorship
 
 **Agent marker**:
-The exact string `<!-- agent-authored -->`, which agents put at the end of everything they post to GitHub, so their posts can be attributed to an agent.
+An HTML comment of the form `<!-- agent-authored: <agent> -->` that agents put at the end of everything they post to GitHub, so their posts can be attributed to an agent.
 _Avoid_: signature, tag
+
+**Agent id**:
+The short lowercase name of the agent product in an Agent marker, such as `claude-code`, `codex`, `hermes` or `cursor`.
+_Avoid_: bot name, agent login
 
 **Link method**:
 The rule that tied a PR to a Session tree: PR URL in a transcript, a matching branch, or a matching head SHA.
