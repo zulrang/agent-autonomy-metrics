@@ -8,5 +8,5 @@ Each machine runs its own collector that reads the agent session stores on that 
 ## Consequences
 
 - No third-party parsers, HTTP clients, or ORMs in the collector. SQLite access uses `sqlite3`; JSON uses `json`; GitHub access shells out to `gh`.
-- The minimum supported Python version is the oldest one we expect on a collecting machine; language features newer than that are off limits in collector code.
+- The minimum supported Python version is 3.9 (ADR-0018); language features newer than that are off limits in collector code.
 - Tooling used only on the central host or in development (tests, linters) is not bound by this rule.

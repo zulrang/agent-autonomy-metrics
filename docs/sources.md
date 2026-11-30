@@ -33,17 +33,23 @@ Facts about each source's on-disk format that shape the collector. These describ
 - `runtime_requests` have a kind (`command` is an approval, `user_input` is a question) and a decision (`accept` or `decline`).
 - `projection_subagents` records the origin of each subagent. `provider_turns` carries per-turn token usage.
 - The thread payload includes `branch` and `worktreePath`.
+- `orchestration_v2_projection_provider_threads.payload_json` holds `nativeThreadRef: {driver, nativeId}`. For Claude Code, `nativeId` equals the transcript's `sessionId` (its JSONL file name). The same ID also appears in `run_attempts.payload_json.nativeThreadId` and `context_transfers.providerThreadRef.nativeId`. The `provider_thread_id` column is a T3-internal string and does **not** match.
+- `thread_pull_requests` links threads to PRs.
 - The `projection_runs` table was added recently, so on older data run-level durations cover less history than turn items do.
 - The legacy v1 `state.sqlite` is frozen and is not a source.
 
 ## Claude Code: `~/.claude/projects/**.jsonl`
 
-- One JSON object per line. Every line carries `gitBranch`.
+- One JSON object per line. Every line carries `gitBranch` and `entrypoint` (`t3-code` or `cli`).
+- User lines may carry `promptSource` (seen: `sdk`, `typed`, `system`, `suggestion_accepted`), `turnOrigin` (seen: `sdk`, `task_notification`, `scheduled`, `peer`, `human`) and `origin.kind` (seen: `human`, `peer`, `task-notification`). Under T3 every prompt arrives as `sdk`. These fields are undocumented and recent, so a missing field means unknown. `isMeta: true` marks injected meta lines.
+- Permission outcomes appear as `permissionDecision {decision, source, reasonType, grantScope?}`. Seen sources: `config` (a rule or permission mode auto-accepted the request) and `user_temporary` (a human grant). Denials show in tool results as `toolUseResult.toolDenialKind`, together with the `[Request interrupted by user` text.
+- Sidechain/subagent transcripts, compaction boundaries, and cost and duration fields are present.
 - Fully backfillable.
 
 ## Codex: `~/.codex/sessions/**.jsonl`
 
 - Epoch-second timestamps.
+- Native session IDs, who supplied each input, and permission records have not been verified. Treat them as unknown until fixtures show otherwise.
 - Some companion SQLite files need the copy-then-read fallback described above.
 
 ## Cursor
