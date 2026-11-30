@@ -95,6 +95,11 @@ def structured_ask_text(tool_input: Any) -> str:
     return "\x1e".join(parts)
 
 
+def _text(value: Any) -> Optional[str]:
+    """A field's value when it is non-empty text. Anything else counts as missing."""
+    return value if isinstance(value, str) and value else None
+
+
 def _content_blocks(message: Any) -> List[Dict[str, Any]]:
     if not isinstance(message, dict):
         return []
@@ -118,6 +123,7 @@ class _Pending:
     name: str
     at: datetime
     tool_input: Any
+    message_id: str
 
 
 @dataclass
@@ -186,6 +192,7 @@ class _Transcript:
         if text.lstrip().startswith(INTERRUPT_PREFIX):
             interrupter = Responder.HUMAN if self.entrypoint == "cli" else Responder.UNKNOWN
             self.events.append(Intervention(at, InterventionKind.INTERRUPT, interrupter))
+            self.pending.clear()
             self.end_turn()
             self.last_text = None
             return
@@ -219,16 +226,22 @@ class _Transcript:
 
     # -- tool calls -------------------------------------------------------
 
-    def tool_use(self, block: Dict[str, Any], at: datetime) -> None:
+    def tool_use(self, block: Dict[str, Any], at: datetime, message_id: str) -> None:
         name = str(block.get("name", ""))
         tool_id = str(block.get("id", ""))
         self.turn_tools += 1
-        self.pending[tool_id] = _Pending(name, at, block.get("input"))
+        self.pending[tool_id] = _Pending(name, at, block.get("input"), message_id)
         if name == STRUCTURED_ASK_TOOL:
             text = structured_ask_text(block.get("input"))
             self.open_asks[tool_id] = (at, text)
             self.touch(at)
             self.end_turn()
+
+    def forget_unanswered_calls(self, message_id: str) -> None:
+        """A new assistant message without a tool call means the agent moved on:
+        calls still waiting will get no result (for example, the process was killed)."""
+        if any(p.message_id != message_id for p in self.pending.values()):
+            self.pending.clear()
 
     def tool_result(self, line: Dict[str, Any], block: Dict[str, Any], at: datetime) -> None:
         tool_id = str(block.get("tool_use_id", ""))
@@ -251,11 +264,11 @@ class _Transcript:
         if isinstance(decision, dict):
             self.events.append(PermissionRequest(call.at if call else at, tool_name,
                                                  permission_outcome(decision.get("decision")),
-                                                 permission_responder(decision.get("source")), at))
+                                                 permission_responder(decision.get("source")), None))
         elif denial:
             responder = Responder.HUMAN if "user" in str(denial).lower() else Responder.UNKNOWN
             self.events.append(PermissionRequest(call.at if call else at, tool_name, PermissionOutcome.DENIED,
-                                                 responder, at))
+                                                 responder, None))
         if call and call.name == "Bash" and isinstance(call.tool_input, dict):
             command = str(call.tool_input.get("command", ""))
             post = gh_post_from_command(command, result_text, call.at, None)
@@ -275,7 +288,7 @@ def _usage(message: Dict[str, Any]) -> Optional[Tokens]:
 
 def read_transcript(path: Path, salt: Salt) -> Optional[CollectedSession]:
     t = _Transcript(salt)
-    for _, line in read_json_lines(path):
+    for number, line in read_json_lines(path):
         at = to_utc(line.get("timestamp"))
         kind = line.get("type")
         if at is None or kind not in ("user", "assistant", "system"):
@@ -286,12 +299,13 @@ def read_transcript(path: Path, salt: Salt) -> Optional[CollectedSession]:
             continue  # older layouts interleave subagent lines; they belong to the subagent, not this Session
         t.first_at = at if t.first_at is None else min(t.first_at, at)
         t.last_at = at if t.last_at is None else max(t.last_at, at)
-        t.session_id = t.session_id or line.get("sessionId")
-        t.agent_id = t.agent_id or line.get("agentId")
-        t.entrypoint = t.entrypoint or line.get("entrypoint")
-        t.cwd = line.get("cwd") or t.cwd
-        if line.get("gitBranch") and line.get("gitBranch") != "HEAD":
-            t.branch = line["gitBranch"]
+        t.session_id = t.session_id or _text(line.get("sessionId"))
+        t.agent_id = t.agent_id or _text(line.get("agentId"))
+        t.entrypoint = t.entrypoint or _text(line.get("entrypoint"))
+        t.cwd = _text(line.get("cwd")) or t.cwd
+        branch = _text(line.get("gitBranch"))
+        if branch and branch != "HEAD":
+            t.branch = branch
         if kind == "system":
             if line.get("subtype") == "compact_boundary":
                 t.segments += 1
@@ -310,13 +324,16 @@ def read_transcript(path: Path, salt: Salt) -> Optional[CollectedSession]:
             if isinstance(line.get("costUSD"), (int, float)):
                 t.cost += float(line["costUSD"])
                 t.has_cost = True
+            message_id = str((message.get("id") if isinstance(message, dict) else None) or f"line-{number}")
+            if not any(b.get("type") == "tool_use" for b in blocks):
+                t.forget_unanswered_calls(message_id)
             for block in blocks:
                 if block.get("type") == "text":
                     t.last_text, t.last_text_at = str(block.get("text", "")), at
                     t.pr_refs.extend(pr_refs_in(t.last_text))
                 elif block.get("type") == "tool_use":
                     t.last_text = None
-                    t.tool_use(block, at)
+                    t.tool_use(block, at, message_id)
             continue
         results = [b for b in blocks if b.get("type") == "tool_result"]
         if results:

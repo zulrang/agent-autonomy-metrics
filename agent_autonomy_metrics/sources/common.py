@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
+from urllib.parse import quote
 
 from ..config import SqliteOptions
 from ..model import GhPost
@@ -90,11 +91,13 @@ def to_utc(value: Any) -> Optional[datetime]:
 # --- SQLite -----------------------------------------------------------------
 
 
-def _ro_uri(path: Path, immutable: bool = False) -> str:
-    uri = "file:" + Path(path).resolve().as_posix() + "?mode=ro"
-    if not uri.startswith("file:/"):
-        uri = "file:/" + uri[len("file:"):]
-    return uri + ("&immutable=1" if immutable else "")
+def readonly_uri(path: Path, immutable: bool = False) -> str:
+    """A read-only SQLite URI. The path is percent-quoted, so `#` or `?` in a
+    directory name can't cut it short, and a Windows drive gets its leading slash."""
+    posix = Path(path).resolve().as_posix()
+    if not posix.startswith("/"):
+        posix = "/" + posix
+    return "file:" + quote(posix, safe="/:") + "?mode=ro" + ("&immutable=1" if immutable else "")
 
 
 @contextmanager
@@ -109,7 +112,7 @@ def open_sqlite_readonly(path: Path, options: SqliteOptions) -> Iterator[sqlite3
         raise FileNotFoundError(f"no database at {path}")
     attempts: List[str] = []
     try:
-        conn = sqlite3.connect(_ro_uri(path), uri=True)
+        conn = sqlite3.connect(readonly_uri(path), uri=True)
         conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
     except sqlite3.Error as exc:
         attempts.append(f"mode=ro: {exc}")
@@ -137,7 +140,7 @@ def open_sqlite_readonly(path: Path, options: SqliteOptions) -> Iterator[sqlite3
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     if options.allow_immutable:
-        conn = sqlite3.connect(_ro_uri(path, immutable=True), uri=True)
+        conn = sqlite3.connect(readonly_uri(path, immutable=True), uri=True)
         try:
             yield conn
         finally:
@@ -181,7 +184,7 @@ def load_json(text: Any) -> Any:
 
 # --- evidence in text -------------------------------------------------------
 
-PR_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/(\d+)(?!\d)")
+PR_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/([1-9]\d*)(?!\d)")
 COMMENT_REF_RE = re.compile(r"#(issuecomment-|discussion_r|pullrequestreview-)(\d+)(?!\d)")
 _REF_KIND = {"issuecomment-": "issue_comment", "discussion_r": "review_comment", "pullrequestreview-": "review"}
 _GH_POST_RE = re.compile(

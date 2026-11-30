@@ -121,3 +121,55 @@ class WindowsLongPathTest(unittest.TestCase):
                          long_path("\\\\server\\share\\" + "y" * 260, "win32"))
         self.assertEqual(long, long_path(long, "linux"))
         self.assertEqual("C:\\short.jsonl", long_path("C:\\short.jsonl", "win32"))
+
+
+def _write(path, lines):
+    import json
+    path.write_text("\n".join(json.dumps(l) for l in lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _line(kind, minute, content, **extra):
+    line = {"type": kind, "timestamp": f"2026-11-20T09:{minute:02d}:00.000Z", "sessionId": "s-x",
+            "entrypoint": "cli", "message": {"role": kind, "content": content}}
+    line.update(extra)
+    return line
+
+
+class ClaudeCodeRobustnessTest(TempDirTestCase):
+    def test_an_unanswered_tool_call_does_not_turn_later_prompts_into_steers(self):
+        path = _write(self.tmp / "s-x.jsonl", [
+            _line("user", 0, "start", promptSource="typed"),
+            _line("assistant", 1, [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "x"}}]),
+            _line("assistant", 2, [{"type": "text", "text": "The process restarted."}]),
+            _line("user", 30, "next", promptSource="typed"),
+            _line("assistant", 31, [{"type": "text", "text": "ok"}]),
+            _line("user", 45, "and then", promptSource="typed"),
+        ])
+        s = claude_code.read_transcript(path, FIXED_SALT)
+        kinds = [e.kind for e in s.events if isinstance(e, Intervention)]
+        self.assertEqual([InterventionKind.FOLLOW_UP, InterventionKind.FOLLOW_UP], kinds)
+        self.assertEqual(3, len(s.turns))
+
+    def test_fields_of_the_wrong_type_count_as_missing(self):
+        path = _write(self.tmp / "s-x.jsonl", [
+            _line("user", 0, "see https://github.com/example-org/r/pull/0 and https://github.com/example-org/r/pull/012", promptSource="typed",
+                  sessionId=12345, cwd=["a"], gitBranch=7, agentId={"x": 1}),
+            _line("assistant", 1, "plain string message"),
+        ])
+        s = claude_code.read_transcript(path, FIXED_SALT)
+        self.assertEqual(("s-x", None, None, ()), (s.native_id, s.cwd, s.branch, s.pr_refs))
+
+    def test_permission_decision_time_is_unknown_not_the_tool_result_time(self):
+        record = ClaudeCodeExtractionTest
+        record.setUpClass()
+        self.assertTrue(all(p.decided_at is None for p in record.s.events if isinstance(p, PermissionRequest)))
+
+
+class ReadonlyUriTest(unittest.TestCase):
+    def test_special_characters_in_paths_are_quoted(self):
+        from pathlib import Path
+        from agent_autonomy_metrics.sources.common import readonly_uri
+        uri = readonly_uri(Path("/data/proj#1/a?b/state.db"))
+        self.assertTrue(uri.startswith("file:/"))
+        self.assertIn("proj%231/a%3Fb/state.db?mode=ro", uri)
