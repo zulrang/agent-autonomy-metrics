@@ -292,3 +292,23 @@ def of_events(events, cls):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BugbotRegressionTest(unittest.TestCase):
+    def test_a_subagent_without_a_creation_source_is_not_counted_as_an_agent_start(self):
+        role, parent, _ = t3_code.role_and_links({"createdBy": "agent",
+                                                  "lineage": {"parentThreadId": "p", "relationshipToParent": "subagent"}})
+        self.assertEqual((SessionRole.SUBAGENT, "p"), (role, parent.native_id))
+
+    def test_compaction_housekeeping_is_never_an_input_even_through_the_fallback(self):
+        import json
+        compact = {"createdBy": "agent", "creationSource": "server", "createdAt": "2026-11-20T09:00:00.000Z"}
+        idle = {"idleCompaction": True, "createdBy": "user", "createdAt": "2026-11-20T09:01:00.000Z"}
+        human = {"createdBy": "user", "createdAt": "2026-11-20T09:02:00.000Z"}
+        rows = lambda payloads: [{"payload_json": json.dumps(p)} for p in payloads]
+        items = [{"payload_json": json.dumps(dict(p, messageId=str(i))), "ordinal": i}
+                 for i, p in enumerate([compact, idle])]
+        self.assertEqual([], t3_code._inputs(items, {}, rows([compact, idle])),
+                         "when every turn item is housekeeping, the message fallback must not bring them back")
+        inputs = t3_code._inputs([], {}, rows([compact, idle, human]))
+        self.assertEqual([Responder.HUMAN], [i.responder for i in inputs])

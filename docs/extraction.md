@@ -50,14 +50,14 @@ Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scri
 | Provider thread `payload_json.nativeThreadRef` with `driver: claudeAgent` | `provider_ref` = the Claude Code session `nativeId`. Never the `provider_thread_id` column (ADR-0009). Other drivers: no join (unverified). With several Claude provider threads, the active one (`activeProviderThreadId`), else the latest. |
 | `lineage.relationshipToParent: fork` | Role `root`, `continues` = the parent thread (ADR-0032). |
 | `relationshipToParent: subagent` and `creationSource: provider` | Role `subagent`, parent = the parent thread. |
-| A parent thread and an agent start: `creationSource: mcp`, a `delegatedFrom`, or `createdBy: agent` with a `creationSource` other than `provider` | Role `delegate`, parent = `lineage.parentThreadId`, else `delegatedFrom.threadId`. This is checked before the plain `subagent` relationship because T3's own `delegate_task` children also carry `subagent`. |
+| A parent thread and an agent start: `creationSource: mcp`, a `delegatedFrom`, or `createdBy: agent` with a `creationSource` present and other than `provider` | Role `delegate`, parent = `lineage.parentThreadId`, else `delegatedFrom.threadId`. This is checked before the plain `subagent` relationship because T3's own `delegate_task` children also carry `subagent`. |
 | `relationshipToParent: subagent` with no other evidence | Role `subagent`; with no parent thread, `unknown`. |
 | No parent and no relationship | Role `root`. Any other relationship, or a parent with no relationship and no agent start: `unknown`, parent kept. |
 | `user_message` turn item (time from its message's `created_at`, else the item's `updated_at`); falls back to `role = user` messages when a database has no such items | Inputs, in time order. The first is the Assignment. |
 | Input responder | `scheduledTaskId` → `automated`; else `createdBy` `user` → `human`, `agent` → `orchestrator`, `system` → `automated`; anything else `unknown`. |
 | `inputIntent` `steer` or `promoted_queued_to_steer` | A `steer`. |
 | Any other later input (`turn_start`, `queued_turn`) | An `answer` if the assistant's last message since the previous input is a plain-text Ask (the classifier), else a `follow_up`. |
-| A `user_message` with `idleCompaction`, or `createdBy: agent` with `creationSource: server` | Not an input. T3's own `/compact` housekeeping. |
+| A `user_message` with `idleCompaction`, or `createdBy: agent` with `creationSource: server` | Not an input. T3's own `/compact` housekeeping. The same rule applies when inputs are read from the messages table instead. |
 | `compaction` turn item | One more segment (ADR-0023). |
 | Last assistant message after the final input, when the classifier says it asks | An unanswered plain-text Ask. Joined to a transcript, the transcript's plain-text asks win. |
 | Runtime request `kind: user_input` | A structured Ask at `created_at`, answered at `resolved_at` when `status` is `resolved`, plus an `answer` Intervention. The hash covers `questions` (text and option labels) if the payload has them, else the sorted answer keys (the question IDs). The answer text is never read. |

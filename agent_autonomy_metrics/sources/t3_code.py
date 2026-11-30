@@ -98,8 +98,10 @@ def role_and_links(payload: Dict[str, Any]) -> Tuple[SessionRole, Optional[Sessi
     parent = SessionRef(SourceKind.T3_CODE, str(parent_id)) if parent_id else None
     relationship = lineage.get("relationshipToParent")
     source = payload.get("creationSource")
+    # A missing creationSource is no evidence of an agent start: it is the only
+    # field that tells a provider subagent from a delegate_task child.
     agent_started = bool(source == "mcp" or delegated_from
-                         or (payload.get("createdBy") == "agent" and source != "provider"))
+                         or (payload.get("createdBy") == "agent" and source not in (None, "provider")))
     if relationship == "fork":
         return SessionRole.ROOT, None, parent
     if relationship == "subagent" and source == "provider":
@@ -218,6 +220,12 @@ def request_events(requests: List[Dict[str, Any]], salt: Salt) -> List[Event]:
 # --- one thread ----------------------------------------------------------
 
 
+def _is_housekeeping(*payloads: Dict[str, Any]) -> bool:
+    """T3's own /compact messages are not inputs (ADR-0023)."""
+    return any(p.get("idleCompaction") or (p.get("createdBy") == "agent" and p.get("creationSource") == "server")
+               for p in payloads)
+
+
 def _inputs(items: List[Dict[str, Any]], messages: Dict[str, Dict[str, Any]],
             user_messages: List[Dict[str, Any]]) -> List[_Input]:
     inputs: List[Tuple[datetime, int, _Input]] = []
@@ -225,19 +233,18 @@ def _inputs(items: List[Dict[str, Any]], messages: Dict[str, Dict[str, Any]],
         payload = _payload(row)
         message = messages.get(str(payload.get("messageId")), {})
         message_payload = _payload(message)
-        if payload.get("idleCompaction") or message_payload.get("idleCompaction") \
-                or (payload.get("createdBy") == "agent" and payload.get("creationSource") == "server"):
-            continue  # T3's own /compact housekeeping is not an input (ADR-0023)
+        if _is_housekeeping(payload, message_payload):
+            continue
         at = _when(message, "created_at", message_payload, "createdAt") or to_utc(row.get("updated_at"))
         if at is not None:
             merged = {**message_payload, **payload}
             inputs.append((at, _count(row.get("ordinal")), _Input(at, payload.get("inputIntent"),
                                                                     input_responder(merged))))
-    if not inputs:  # a database without turn items still has the messages
+    if not inputs:  # a database without usable turn items still has the messages
         for row in user_messages:
             payload = _payload(row)
             at = _when(row, "created_at", payload, "createdAt")
-            if at is not None and not payload.get("idleCompaction"):
+            if at is not None and not _is_housekeeping(payload):
                 inputs.append((at, 0, _Input(at, None, input_responder(payload))))
     return [entry[2] for entry in sorted(inputs, key=lambda e: (e[0], e[1]))]
 
