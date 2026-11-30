@@ -144,7 +144,7 @@ class SessionRef:
 
     def __post_init__(self) -> None:
         _require(self.source in SESSION_SOURCES, "a session ref needs a session source")
-        _require(bool(self.native_id), "native_id must not be empty")
+        _require(isinstance(self.native_id, str) and bool(self.native_id), "native_id must be non-empty text")
 
 
 # --- interaction events (ADR-0011) --------------------------------------
@@ -308,7 +308,8 @@ class SessionRecord:
     def __post_init__(self) -> None:
         _require(HOST_LABEL_RE.match(self.host_label) is not None, "host_label is not a valid label")
         _require(self.source in SESSION_SOURCES, "a session record needs a session source")
-        _require(bool(self.native_id), "native_id must not be empty")
+        _require(isinstance(self.native_id, str) and bool(self.native_id), "native_id must be non-empty text")
+        _require(self.source_label is None or isinstance(self.source_label, str), "source_label must be text")
         _utc(self.collected_at, "collected_at")
         _utc(self.started_at, "started_at")
         _utc(self.ended_at, "ended_at")

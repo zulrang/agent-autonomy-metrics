@@ -116,6 +116,23 @@ class CollectRunTest(TempDirTestCase):
         self.assertTrue(any("central pull appears stale since 2026-11-09" in line for line in logs))
 
 
+def invalid_session(source, ctx):
+    good = one_session(source, ctx).sessions[0]
+    from dataclasses import replace
+    return SourceResult(sessions=(good, replace(good, native_id=12345)))
+
+
+class InvalidSessionTest(TempDirTestCase):
+    def test_a_session_that_fails_validation_fails_only_its_source(self):
+        config = self.make_config(sources=[{"kind": "claude_code"}, {"kind": "codex"}])
+        self.write_salt(config)
+        report = run_collect(config, {SourceKind.CLAUDE_CODE: invalid_session, SourceKind.CODEX: one_session},
+                             now=NOW, log=lambda m: None)
+        self.assertEqual([SourceStatus.ERROR, SourceStatus.OK], [s.status for s in report.sources])
+        self.assertEqual(1, report.records)
+        self.assertNotIn("claude_code", load_watermarks(config))
+
+
 class WindowTest(TempDirTestCase):
     @given(st.none() | st.integers(0, 90 * 86400).map(lambda s: NOW - timedelta(seconds=s)),
            st.integers(1, 30), st.integers(1, 60))

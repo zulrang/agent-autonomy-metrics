@@ -190,13 +190,14 @@ def run_collect(config: Config, readers: Mapping[SourceKind, SourceReader], *,
         ctx = CollectContext(since, now, salt, config.host_label, config.sqlite)
         try:
             result = reader(source, ctx)
+            built = [to_record(s, source_label=source.label, config=config, salt=salt, collected_at=now)
+                     for s in result.sessions]
         except Exception as exc:  # noqa: BLE001 - one broken source must not stop the others
             # The batch gets only the exception type: messages can hold local paths.
             runs.append(SourceRun(source.kind, source.label, SourceStatus.ERROR, type(exc).__name__))
             log(f"{source.display}: failed: {exc!r}")
             continue
-        records.extend(to_record(s, source_label=source.label, config=config, salt=salt, collected_at=now)
-                       for s in result.sessions)
+        records.extend(built)
         records.extend(result.prs)
         runs.append(SourceRun(source.kind, source.label, SourceStatus.OK))
         latest = _latest_activity(result)
