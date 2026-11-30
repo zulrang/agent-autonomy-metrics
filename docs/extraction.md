@@ -39,3 +39,34 @@ Fixture: `tests/fixtures/claude_code/basic/`. Golden: `tests/golden/claude_code/
 | A Session whose Assignment came from a `peer` | Role `unknown`: the transcript shows another agent started it but doesn't say which Session. |
 
 Under T3 Code (`entrypoint: t3-code`), every prompt is `sdk`, so the transcript's inputs are `unknown`. The T3 Code thread supplies them when the two records join (ADR-0009).
+
+## T3 Code
+
+Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scripts built into SQLite at test time). Goldens: `tests/golden/t3_code/basic.json`, `basic-counts-only.json`, `older-migration.json`. Table names are the `orchestration_v2_projection_*` tables of `statev2.sqlite`; the column and payload shapes come from T3 Code's public source and are not checked against a real database (ADR-0008).
+
+| Evidence | Becomes |
+| --- | --- |
+| One `threads` row with activity (`updated_at`, or any event) at or after the window start | One Session. The thread ID is its native ID. |
+| Provider thread `payload_json.nativeThreadRef` with `driver: claudeAgent` | `provider_ref` = the Claude Code session `nativeId`. Never the `provider_thread_id` column (ADR-0009). Other drivers: no join (unverified). With several Claude provider threads, the active one (`activeProviderThreadId`), else the latest. |
+| `lineage.relationshipToParent: fork` | Role `root`, `continues` = the parent thread (ADR-0032). |
+| `relationshipToParent: subagent` and `creationSource: provider` | Role `subagent`, parent = the parent thread. |
+| A parent thread and an agent start: `creationSource: mcp`, a `delegatedFrom`, or `createdBy: agent` with a `creationSource` present and other than `provider` | Role `delegate`, parent = `lineage.parentThreadId`, else `delegatedFrom.threadId`. This is checked before the plain `subagent` relationship because T3's own `delegate_task` children also carry `subagent`. |
+| `relationshipToParent: subagent` with no other evidence | Role `subagent`; with no parent thread, `unknown`. |
+| No parent and no relationship | Role `root`. Any other relationship, or a parent with no relationship and no agent start: `unknown`, parent kept. |
+| `user_message` turn item (time from its message's `created_at`, else the item's `updated_at`); falls back to `role = user` messages when a database has no such items | Inputs, in time order. The first is the Assignment. |
+| Input responder | `scheduledTaskId` → `automated`; else `createdBy` `user` → `human`, `agent` → `orchestrator`, `system` → `automated`; anything else `unknown`. |
+| `inputIntent` `steer` or `promoted_queued_to_steer` | A `steer`. |
+| Any other later input (`turn_start`, `queued_turn`) | An `answer` if the assistant's last message since the previous input is a plain-text Ask (the classifier), else a `follow_up`. |
+| A `user_message` with `idleCompaction`, or `createdBy: agent` with `creationSource: server` | Not an input. T3's own `/compact` housekeeping. The same rule applies when inputs are read from the messages table instead. |
+| `compaction` turn item | One more segment (ADR-0023). |
+| Last assistant message after the final input, when the classifier says it asks | An unanswered plain-text Ask. Joined to a transcript, the transcript's plain-text asks win. |
+| Runtime request `kind: user_input` | A structured Ask at `created_at`, answered at `resolved_at` when `status` is `resolved`, plus an `answer` Intervention. The hash covers `questions` (text and option labels) if the payload has them, else the sorted answer keys (the question IDs). The answer text is never read. |
+| Runtime request `kind` `command`, `file-read`, `file-change`, `permission`, `mcp-elicitation`, `dynamic_tool_call` | A permission request, `tool` = the kind. A resolved `decision` of `accept`, `acceptForSession`, `acceptAlways` → approved, `decline` → denied; `cancel`, or any request not resolved → unknown. `auth_refresh` and other kinds are skipped. |
+| Responder of a runtime request | `unknown`: the row has no field saying who resolved it. After a join the transcript's `permissionDecision.source` supplies the permission responder. |
+| `provider_turns` rows | Turns, `started_at` → `completed_at` (a turn with no start is skipped; no end means a zero-length turn). Tool calls = the turn's `command_execution`, `file_change`, `file_search`, `web_search` and `dynamic_tool` items. |
+| `turnTokenUsage` (not `unavailable`) | The turn's input and output tokens, and Session tokens (`cachedInputTokens` → cache read, `cacheCreationTokens` → cache write). `tokenUsage` is a context snapshot, not per-turn usage, and is ignored. |
+| Thread `payload.pullRequests[]` (host `github.com`) | PR refs `owner/name#n`. PR URLs in assistant messages are kept too. |
+| Thread `payload.branch` | The branch hash. |
+| Project `workspace_root`, else thread `payload.worktreePath` | The repository identity, via `cwd` (ADR-0029). T3 stores no git remote. Never written raw. |
+
+Unverified against a real database: that `user_input` request payloads carry `questions`; the `answers` shape; that Codex, Cursor and other drivers' `nativeId` equals their transcript's ID; whether any field says who resolved a request; whether `user_message` items appear for answers to a `user_input` request (assumed not); `run_interrupt_request` items are not read, so T3-side interrupts are not recorded yet.
