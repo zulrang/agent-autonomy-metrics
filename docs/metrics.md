@@ -31,7 +31,7 @@ Within one Session tree, events and turns from all its Sessions are read in time
 - Stops an orchestrator or a rule resolved, and steers, don't end a run. A tree that an orchestrator assigned has no run until a human first steps in.
 - The last run of a tree ends at the end of its last turn. A run with no time and no turns is not counted.
 - Active agent time is the part of the tree's turns that falls inside the run. A turn's count and its tool calls go to the first run whose span holds the turn's start, bounds included, so a turn split by a mid-turn Stop counts once and a zero-length turn (Cursor records only those) still lands in a run.
-- Human latency is the time from a human-resolved Stop to the human's input. Interrupts add no latency. When a source doesn't record when a permission decision was made (Claude Code), the decision counts as immediate.
+- Human latency is the time from a human-resolved Stop to the human's input. Interrupts add no latency, and a wait never starts before the end of the last run or interrupt, so no time counts both as run time and as human latency. When a source doesn't record when a permission decision was made (Claude Code), the decision counts as immediate.
 
 Trees collected at the `counts-only` privacy level have no events or turns, so they count toward items 1, 4, 5, 9 and 10 but not 2, 3 and 6. In item 4, a joined T3 Code Session collected at `counts-only` reports its transcript's plain-text asks with responder `unknown`, because learning the responder from T3 Code's next input needs the events.
 

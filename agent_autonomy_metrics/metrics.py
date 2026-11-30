@@ -295,12 +295,15 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
     started_once = False
 
     counted: Set[int] = set()
+    floor: Optional[datetime] = None  # end of the last run or interrupt: no wait starts before it
 
     def close(begin: datetime, end: datetime) -> None:
         """Active time is clipped to the run. A turn's count and tool calls go to the
         first run whose span holds its start, bounds included, so a turn split by a
         mid-turn Stop counts once and a zero-length turn still lands in a run."""
         started = [i for i, t in enumerate(turns) if i not in counted and begin <= t.started_at <= end]
+        nonlocal floor
+        floor = end if floor is None else max(floor, end)
         if end <= begin and not started:
             return
         counted.update(started)
@@ -313,6 +316,8 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
         if start is not None:
             stopped_at = max(stopped_at, start)  # the agent can't yield before the run it ends began
             close(start, stopped_at)
+        elif floor is not None:
+            stopped_at = max(stopped_at, floor)  # time already inside a run is never also a wait
         resumed_at = max(stopped_at, resolved_at)  # input typed while a prompt is open waits for the decision
         waits.append(Wait(tree_key, stopped_at, resumed_at))
         start = resumed_at
@@ -332,6 +337,7 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
         elif e.kind == "intervention" and e.subkind == "interrupt":
             if start is not None:
                 close(start, e.at)
+            floor = e.at if floor is None else max(floor, e.at)
             start = None
         elif e.kind == "intervention" and start is None:
             start, started_once = e.at, True  # a human steer resolves no Stop but starts a run

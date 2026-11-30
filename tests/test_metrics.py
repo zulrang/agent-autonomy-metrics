@@ -77,6 +77,12 @@ class AutonomousRunTest(unittest.TestCase):
         self.assertTrue(all(w.resolved_at >= w.stopped_at for w in waits))
         self.assertEqual(at(8), runs[-1].started_at, "work resumes when the permission is decided")
 
+    def test_the_wait_after_an_interrupt_starts_at_the_interrupt(self):
+        events = [ev(0, "assignment"), ev(8, "intervention", "interrupt"), ev(20, "intervention", "follow_up")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 5), turn(20, 25)])
+        self.assertEqual([(at(0), at(8)), (at(20), at(25))], [(r.started_at, r.ended_at) for r in runs])
+        self.assertEqual([(at(8), at(20))], [(w.stopped_at, w.resolved_at) for w in waits])
+
     def test_a_turn_split_by_a_mid_turn_stop_counts_once(self):
         events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=5)]
         runs, _ = runs_and_waits("t", events, [turn(0, 10, 4)])
@@ -124,6 +130,10 @@ class AutonomousRunTest(unittest.TestCase):
         for (a_start, a_end), (b_start, _) in zip(spans, spans[1:]):
             self.assertLessEqual(a_end, b_start)
         self.assertTrue(all(w.seconds >= 0 for w in waits))
+        for w in waits:
+            for r in runs:
+                overlap = min(w.resolved_at, r.ended_at) - max(w.stopped_at, r.started_at)
+                self.assertLessEqual(overlap.total_seconds(), 0, "time inside a run is never also a human wait")
 
 
 class PercentileTest(unittest.TestCase):
