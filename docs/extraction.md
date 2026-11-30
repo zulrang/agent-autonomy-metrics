@@ -70,3 +70,45 @@ Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scri
 | Project `workspace_root`, else thread `payload.worktreePath` | The repository identity, via `cwd` (ADR-0029). T3 stores no git remote. Never written raw. |
 
 Unverified against a real database: that `user_input` request payloads carry `questions`; the `answers` shape; that Codex, Cursor and other drivers' `nativeId` equals their transcript's ID; whether any field says who resolved a request; whether `user_message` items appear for answers to a `user_input` request (assumed not); `run_interrupt_request` items are not read, so T3-side interrupts are not recorded yet.
+
+## Codex
+
+Fixture: `tests/fixtures/codex/basic/sessions/`. Golden: `tests/golden/codex/basic.json`. The format comes from the public Codex source code only. No real rollout was read, and the points marked (unverified) are guesses about older or newer Codex versions. Codex is a one-time historical import (ADR-0014).
+
+Codex persists neither who typed an input nor approval outcomes, so every responder is `unknown` and no permission requests are emitted (`docs/deferred.md`).
+
+| Evidence | Becomes |
+| --- | --- |
+| One `rollout-*.jsonl` file | One Session. `session_meta.payload.id` is its native ID (the uuid in the file name when absent). |
+| `session_meta.payload.git` | `branch`, `repository_url` (repository identity) and, with `cwd`, the repository fallback. |
+| `source` `{"subagent": {"thread_spawn": {"parent_thread_id"}}}` | Role `subagent`, parent `parent_thread_id`. Any other subagent kind is a `subagent` only when `payload.parent_thread_id` names a parent, else `unknown`. |
+| `source` `cli`, `vscode`, `exec`, `mcp` | Role `root`. A missing, `unknown`, `custom` or `internal` source is `unknown`. |
+| `event_msg` `user_message` | An input. The file's inputs come from one view only: `user_message` events; else (paginated history, unverified field names) `item_completed` items of type `UserMessage`; else `response_item` messages with role `user` that are not injected context (a full `<tag>...</tag>` wrapper or `# AGENTS.md ...`). |
+| First input | The Assignment. A later input is an `answer` or a `follow_up` (see above). |
+| `turn_aborted` with reason `interrupted` | An `interrupt`. Other reasons only end the turn. |
+| Last agent message before `turn_complete`, an interrupt or the next input | The plain-text Ask, if the classifier says so. `turn_complete.last_agent_message` wins over earlier messages. A tool call after a message discards it. |
+| `turn_started` and `turn_complete` / `turn_aborted` (`task_started` and `task_complete` in older versions, unverified) | A turn, from epoch-second `started_at` and `completed_at`. Without any marker, a turn runs from an input to the last line before the next input. |
+| `response_item` `function_call`, `custom_tool_call`, `local_shell_call` | A tool call in the open turn. |
+| Shell command and its `function_call_output` / `custom_tool_call_output` | GitHub posts and commit SHAs, as for Claude Code. The command is `arguments.command` (or `cmd`) or `action.command`; a `bash -lc <script>` list is the script. Output wrapped as `{"output": ...}` (older versions, unverified) is unwrapped. |
+| Last `token_count` `info.total_token_usage` | Tokens. `input` is `input_tokens` minus `cached_input_tokens`, because Codex counts cached input inside input. `cache_read` is `cached_input_tokens`, `cache_write` is `cache_write_input_tokens`. |
+| `compacted` line, `context_compacted` event, `compaction` response item | A new segment. One compaction usually leaves all of them, so the count is the largest of the three, not their sum. |
+| PR URLs anywhere in a line | `pr_refs`. |
+
+Not read: `turn_context` (approval policy and reviewer are configuration, not outcomes), `token_usage_record`, `inter_agent_communication`, compressed rollouts, and the `_<rollout_id>` files left by `thread/revert` (these would repeat a native ID). Cost and errors are not recorded, so `cost_usd` is empty and `errors` is 0.
+
+## Cursor
+
+Fixture: `tests/fixtures/cursor_agent/basic/projects/`, Golden: `tests/golden/cursor_agent/basic.json`. The fixture is an ASSUMED format, built from public forum samples and not verified against real data (`tests/fixtures/cursor_agent/README.md`). The reader is deliberately minimal (ADR-0009: every role is `unknown`; every responder is `unknown`).
+
+| Evidence | Becomes |
+| --- | --- |
+| One `agent-transcripts/**/<id>.jsonl` file | One Session. The file stem (the conversation id) is its native ID. |
+| A file under `<conversation>/subagents/` | Its own Session, native ID `<conversation>/<id>`, parent the conversation. Its role stays `unknown`. |
+| Lines with `role` `user` or `assistant` | Read. Other rows (such as the old `turn_ended` row) are skipped. |
+| `<timestamp>...</timestamp>` in user text | The time of that input, read as UTC because it carries no zone (so it can be hours off). Inputs without a tag take the latest time seen before them, else the session start. |
+| Session start and end | Start is the earliest tag, else the file mtime. End is the latest of the mtime and the tags. |
+| First user message | The Assignment. A later one is an `answer` when the last assistant text before it is a plain-text ask, else a `follow_up`. |
+| `tool_use` blocks | Tool calls. Each input starts one turn of zero length (nothing inside a turn is timestamped), so `active_seconds` is 0 and only the tool-call count is meaningful. |
+| PR URLs in any block | `pr_refs`. |
+
+No tokens, cost, branch, repository, GitHub posts or commit SHAs: the transcripts hold none of them (tool results are not recorded).

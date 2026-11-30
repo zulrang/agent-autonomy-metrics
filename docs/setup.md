@@ -43,6 +43,16 @@ All commands take `--config PATH`.
 | `print-schedule` | Prints the daily schedule snippet for this host. |
 | `run-daily` | What the schedule runs: `collect` on a member host, `collect` and `merge` on an isolated host, and `collect`, `pull` and `merge` on the central host. |
 
+## Codex
+
+Codex is a one-time historical import (ADR-0014). Enable the `codex` source once, run `collect` once, then disable it. The merge keeps the records from that batch, so they stay in the store after the source is off.
+
+```json
+{"kind": "codex", "enabled": true}
+```
+
+The default path is `~/.codex/sessions`. Codex records neither who typed an input nor approval outcomes, so every responder in those Sessions is `unknown`.
+
 ## Pulling and receipts
 
 Every member host needs an SSH server that the central host can log in to without a password prompt (`scp -B`). On Windows, that is the OpenSSH server. `remote_destination_dir` in the central host's `pull` section names the member's `destination_dir`. A leading `~/` is resolved against the login home.

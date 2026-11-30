@@ -1,0 +1,99 @@
+[
+ {
+  "branch_hash": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-20T09:30:00.000Z",
+  "errors": 0,
+  "events": [],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "0190bbbb-0000-7000-8000-000000000001",
+  "parent": null,
+  "pr_refs": [
+   "example-org/example-repo#12"
+  ],
+  "privacy_level": "counts-only",
+  "provider_ref": null,
+  "record": "session",
+  "repository": null,
+  "role": "unknown",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "cursor_agent",
+  "source_label": null,
+  "started_at": "2026-11-20T09:00:00.000Z",
+  "summary": {
+   "active_seconds": 0.0,
+   "asks": {
+    "plain_text.unknown": 1
+   },
+   "assignment_responder": "unknown",
+   "interventions": {
+    "answer.unknown": 1,
+    "follow_up.unknown": 1
+   },
+   "permission_requests": {},
+   "tool_calls": 5,
+   "turns": 3
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 0,
+   "output": 0
+  },
+  "turns": []
+ },
+ {
+  "branch_hash": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-20T09:10:00.000Z",
+  "errors": 0,
+  "events": [],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "0190bbbb-0000-7000-8000-000000000001/0190bbbb-0000-7000-8000-000000000002",
+  "parent": {
+   "native_id": "0190bbbb-0000-7000-8000-000000000001",
+   "source": "cursor_agent",
+   "source_label": null
+  },
+  "pr_refs": [],
+  "privacy_level": "counts-only",
+  "provider_ref": null,
+  "record": "session",
+  "repository": null,
+  "role": "unknown",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "cursor_agent",
+  "source_label": null,
+  "started_at": "2026-11-20T09:10:00.000Z",
+  "summary": {
+   "active_seconds": 0.0,
+   "asks": {},
+   "assignment_responder": "unknown",
+   "interventions": {},
+   "permission_requests": {},
+   "tool_calls": 1,
+   "turns": 1
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 0,
+   "output": 0
+  },
+  "turns": []
+ }
+]
