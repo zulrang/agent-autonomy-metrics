@@ -112,6 +112,17 @@ def _join_events(provider: SessionRecord, t3: SessionRecord) -> Tuple[Event, ...
     return tuple(sorted([*from_t3, *from_provider], key=lambda e: e.at))
 
 
+def _join_summaries(provider: SessionRecord, t3: SessionRecord) -> SessionSummary:
+    """The counters of a joined Session when its records hold no events (`counts-only`).
+    Each counter comes from the record `_join_events` takes that kind of event from."""
+    p, t = provider.summary, t3.summary
+    structured = {k: n for k, n in t.asks.items() if k.startswith("structured.")}
+    plain = {k: n for k, n in p.asks.items() if k.startswith("plain_text.")}
+    work = p if p.turns else t
+    return SessionSummary(t.assignment_responder, dict(t.interventions), {**structured, **plain},
+                          dict(t.permission_requests), work.turns, work.tool_calls, work.active_seconds)
+
+
 def _merge_pair(provider: SessionRecord, t3: SessionRecord) -> _Combined:
     role, parent = (t3.role, t3.parent) if t3.role is not SessionRole.UNKNOWN else (provider.role, provider.parent)
     return _Combined(
@@ -222,6 +233,8 @@ def combine(records: Iterable[SessionRecord]) -> List[Session]:
             pr_refs=part.pr_refs,
             commit_shas=part.commit_shas,
             gh_posts=part.gh_posts,
-            summary=summarize(part.events, part.turns) if part.events or part.turns else primary.summary,
+            summary=(summarize(part.events, part.turns) if part.events or part.turns
+                     else _join_summaries(primary, by_key[partner[key]]) if key in partner
+                     else primary.summary),
         ))
     return sessions

@@ -27,6 +27,8 @@ from agent_autonomy_metrics.model import (
 from agent_autonomy_metrics.sessions import combine, summarize
 from tests.helpers import TempDirTestCase, assert_golden, dump_database
 from tests.strategies import BASE, session_records
+from tests.strategies import events as any_event
+from tests.strategies import turns as any_turn
 
 H = "0123456789abcdef"
 
@@ -107,6 +109,45 @@ class CombineTest(TempDirTestCase):
         for key in ("workstation-a/claude_code//cc-2", "workstation-a/t3_code//thread-2"):
             self.assertEqual(joined.key, sessions[key].parent_key)
             self.assertEqual(joined.key, sessions[key].tree_key)
+
+    def test_counts_only_join_keeps_t3_input_counts_and_transcript_turn_counts(self):
+        from dataclasses import replace
+        t3_events = [Assignment(utc(2026, 11, 1, 9), Responder.HUMAN),
+                     Intervention(utc(2026, 11, 1, 9, 30), InterventionKind.STEER, Responder.HUMAN),
+                     PermissionRequest(utc(2026, 11, 1, 9, 10), "command", PermissionOutcome.APPROVED,
+                                       Responder.HUMAN, None),
+                     Ask(utc(2026, 11, 1, 9, 20), AskType.STRUCTURED, H, 5, None, Responder.HUMAN,
+                         utc(2026, 11, 1, 9, 21))]
+        cc_events = [Assignment(utc(2026, 11, 1, 9), Responder.UNKNOWN),
+                     Ask(utc(2026, 11, 1, 9, 25), AskType.PLAIN_TEXT, H, 40, 1, Responder.UNKNOWN, None)]
+        cc_turns = [Turn(utc(2026, 11, 1, 9), utc(2026, 11, 1, 9, 5), 4)]
+        metadata = combine([session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"), events=t3_events),
+                            session("cc-1", events=cc_events, turns=cc_turns)])[0].summary
+
+        def counts_only(record):
+            return replace(record, privacy_level=PrivacyLevel.COUNTS_ONLY, events=(), turns=(), branch_hash=None)
+
+        [joined] = combine([counts_only(session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"),
+                                                events=t3_events)),
+                            counts_only(session("cc-1", events=cc_events, turns=cc_turns))])
+        self.assertEqual(metadata, joined.summary, "counts-only joins exactly as metadata does")
+
+    @given(st.lists(any_event, max_size=6), st.lists(any_event, max_size=6), st.lists(any_turn(), max_size=3))
+    def test_counts_only_join_equals_the_metadata_join_for_any_events(self, t3_events, cc_events, cc_turns):
+        from dataclasses import replace
+
+        def pair(counts_only):
+            records = [session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"),
+                               events=sorted(t3_events, key=lambda e: e.at)),
+                       session("cc-1", events=sorted(cc_events, key=lambda e: e.at), turns=cc_turns)]
+            if counts_only:
+                records = [replace(r, privacy_level=PrivacyLevel.COUNTS_ONLY, events=(), turns=(),
+                                   branch_hash=None) for r in records]
+            return combine(records)[0].summary
+
+        metadata, counts = pair(False), pair(True)
+        if t3_events or cc_events or cc_turns:
+            self.assertEqual(metadata, counts)
 
     def test_continuation_sits_in_its_parents_tree_as_a_root(self):
         parent = session("h-1", SourceKind.HERMES)
