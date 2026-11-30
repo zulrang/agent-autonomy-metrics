@@ -38,6 +38,10 @@ _Avoid_: air-gapped host, offline host, work machine
 A collector's first run, which reads up to 30 days of history that a source still holds.
 _Avoid_: import, initial sync
 
+**Lookback**:
+The number of recent days each run collects again, because sessions and PRs may still be changing.
+_Avoid_: overlap, refresh window
+
 **Privacy level**:
 The per-host setting for how much detail collected data may hold: `metadata` (the default; no text) or `counts-only`.
 _Avoid_: redaction mode, verbosity
@@ -61,8 +65,24 @@ A root Session plus every Session started from it, directly or indirectly. It is
 _Avoid_: job, task, workflow
 
 **Session role**:
-How a Session sits in its tree, taken only from source evidence: orchestrator, delegate, subagent, standalone, or unknown.
+How a Session started, taken only from source evidence: `root`, `delegate`, `subagent`, or `unknown`.
 _Avoid_: agent type, mode
+
+**Delegate**:
+A Session started by another agent's Session as a separate agent run.
+_Avoid_: worker, child job
+
+**Subagent**:
+A Session spawned inside another Session by that agent's own subagent tool.
+_Avoid_: sidechain, helper
+
+**Orchestrator**:
+A Session that started one or more delegates. It is a derived fact and can be true of a Session with any role.
+_Avoid_: manager, coordinator
+
+**Segment**:
+One stretch of a Session between context compactions. Compaction starts a new segment, not a new Session.
+_Avoid_: split, continuation session
 
 ### Inputs and decisions
 
@@ -93,6 +113,30 @@ _Avoid_: nudge, redirect
 **Interrupt**:
 A responder stopping the agent mid-turn.
 _Avoid_: cancel, abort
+
+**Stop**:
+A point where a Session yields and waits for input.
+_Avoid_: pause, halt, end of turn
+
+**Autonomous run**:
+The stretch of a Session tree from a human input to the next Stop that only a human resolved.
+_Avoid_: streak, unattended run
+
+**Active agent time**:
+Time spent inside turns, from turn start to turn end.
+_Avoid_: busy time, compute time
+
+**Human latency**:
+Time a Stop spends waiting for a human to respond.
+_Avoid_: idle time, wait time
+
+**Repeat ask**:
+An Ask matching an earlier Ask in the same Session tree.
+_Avoid_: duplicate question
+
+**Recurring decision**:
+An Ask matching Asks in other Session trees of the same repository within the window, which makes it a candidate for a script or decision model.
+_Avoid_: pattern, common question
 
 **Interaction event**:
 One timestamped record of an Ask, Intervention, Permission request outcome, Steer or Interrupt within a Session.

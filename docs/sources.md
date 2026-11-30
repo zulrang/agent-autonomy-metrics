@@ -18,7 +18,11 @@ Facts about each source's on-disk format that shape the collector. These describ
 ## Hermes Agent: `state.db` (one per profile)
 
 - The `sessions` table includes `end_reason`, `rewind_count`, `parent_session_id`, `tool_names`, and token and cost columns.
-- `parent_session_id` links context-compression splits as well as delegation, so a parent link alone does not mean a delegate.
+- `parent_session_id` alone does not mean a delegate. **This is version-sensitive; checked against current Hermes; older databases may differ.**
+  - Delegation children have `source = 'subagent'` (and `created_source = 'subagent'`).
+  - Current Hermes compresses context **in place**: the session keeps its ID, and older messages get `compacted = 1` and `active = 0`. No child session is created.
+  - Other children share the parent's interactive source (desktop, TUI, CLI) and carry no compaction marker. These are resumed or forked conversations, not delegation.
+  - `end_reason` does not separate these cases; parents of children usually have it NULL.
 - Session cost is a lifetime total, so cost for a given day needs either snapshot diffs or per-turn usage.
 - Messages must be deduplicated on `message_uid`, because compaction keeps inactive copies.
 - Deferred tools appear wrapped as `tool_call` in assistant tool calls. Count tool use from the `tool_name` on tool-result rows instead.
