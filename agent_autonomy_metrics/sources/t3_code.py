@@ -202,17 +202,18 @@ def request_events(requests: List[Dict[str, Any]], salt: Salt) -> List[Event]:
         kind = row.get("kind") or payload.get("kind")
         at = _when(row, "created_at", payload, "createdAt")
         resolved = _when(row, "resolved_at", payload, "resolvedAt")
+        status = row.get("status") or payload.get("status")
         if at is None:
             continue
         if kind == "user_input":
-            answered = resolved if row.get("status") == "resolved" else None
+            answered = resolved if status == "resolved" else None
             text = user_input_text(payload)
             events.append(Ask(at, AskType.STRUCTURED, salt.hash_text(text), len(normalize_text(text)), None,
                               Responder.UNKNOWN, answered))
             if answered is not None:
                 events.append(Intervention(answered, InterventionKind.ANSWER, Responder.UNKNOWN))
         elif kind in APPROVAL_KINDS:
-            outcome = permission_outcome(row.get("status"), payload.get("decision"))
+            outcome = permission_outcome(status, payload.get("decision"))
             events.append(PermissionRequest(at, str(kind), outcome, Responder.UNKNOWN, resolved))
     return events
 

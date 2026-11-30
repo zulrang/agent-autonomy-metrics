@@ -312,3 +312,16 @@ class BugbotRegressionTest(unittest.TestCase):
                          "when every turn item is housekeeping, the message fallback must not bring them back")
         inputs = t3_code._inputs([], {}, rows([compact, idle, human]))
         self.assertEqual([Responder.HUMAN], [i.responder for i in inputs])
+
+    def test_request_status_falls_back_to_the_payload_like_kind_and_times(self):
+        import json
+        payload = {"kind": "user_input", "status": "resolved", "createdAt": "2026-11-20T09:00:00.000Z",
+                   "resolvedAt": "2026-11-20T09:05:00.000Z"}
+        approval = {"kind": "command", "status": "resolved", "decision": "accept",
+                    "createdAt": "2026-11-20T09:10:00.000Z", "resolvedAt": "2026-11-20T09:11:00.000Z"}
+        events = t3_code.request_events([{"payload_json": json.dumps(payload)},
+                                         {"payload_json": json.dumps(approval)}], FIXED_SALT)
+        [ask] = [e for e in events if isinstance(e, Ask)]
+        [permission] = [e for e in events if isinstance(e, PermissionRequest)]
+        self.assertIsNotNone(ask.answered_at)
+        self.assertEqual(PermissionOutcome.APPROVED, permission.outcome)
