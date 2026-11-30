@@ -44,6 +44,12 @@ class AutonomousRunTest(unittest.TestCase):
                          "an interrupt ends the run without adding an empty one")
         self.assertEqual([180.0], [w.seconds for w in waits], "the wait after the interrupt is the human's")
 
+    def test_a_turn_split_by_a_mid_turn_stop_counts_once(self):
+        events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=5)]
+        runs, _ = runs_and_waits("t", events, [turn(0, 10, 4)])
+        self.assertEqual([(1, 4), (0, 0)], [(r.turns, r.tool_calls) for r in runs])
+        self.assertEqual([300.0, 300.0], [r.active_seconds for r in runs], "active time is still split")
+
     def test_a_human_permission_decision_is_a_stop_a_human_resolved(self):
         events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=7)]
         runs, waits = runs_and_waits("t", events, [turn(0, 10)])
@@ -78,6 +84,8 @@ class AutonomousRunTest(unittest.TestCase):
             self.assertLessEqual(r.started_at, r.ended_at)
             self.assertTrue(r.ended_at > r.started_at or r.turns, "no empty runs")
             self.assertLessEqual(r.active_seconds, (r.ended_at - r.started_at).total_seconds() * max(1, len(turns)))
+        self.assertLessEqual(sum(r.turns for r in runs), len(turns), "each turn counts in one run only")
+        self.assertLessEqual(sum(r.tool_calls for r in runs), sum(t.tool_calls for t in turns))
         spans = sorted((r.started_at, r.ended_at) for r in runs)
         for (a_start, a_end), (b_start, _) in zip(spans, spans[1:]):
             self.assertLessEqual(a_end, b_start)

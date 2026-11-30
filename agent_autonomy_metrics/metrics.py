@@ -295,11 +295,15 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
     started_once = False
 
     def close(begin: datetime, end: datetime) -> None:
-        inside = [t for t in turns if begin <= t.started_at < end or (t.started_at < begin < t.ended_at)]
-        if end <= begin and not inside:
+        """Active time is clipped to the run. Turns and tool calls count in the run
+        where the turn started, so a turn split by a mid-turn Stop counts once."""
+        overlapping = [t for t in turns if begin <= t.started_at < end or (t.started_at < begin < t.ended_at)]
+        started = [t for t in overlapping if begin <= t.started_at < end]
+        if end <= begin and not overlapping:
             return
-        active = sum(max(0.0, (min(t.ended_at, end) - max(t.started_at, begin)).total_seconds()) for t in inside)
-        runs.append(AutonomousRun(tree_key, begin, end, active, len(inside), sum(t.tool_calls for t in inside)))
+        active = sum(max(0.0, (min(t.ended_at, end) - max(t.started_at, begin)).total_seconds())
+                     for t in overlapping)
+        runs.append(AutonomousRun(tree_key, begin, end, active, len(started), sum(t.tool_calls for t in started)))
 
     def stop_and_resume(stopped_at: datetime, resolved_at: datetime) -> None:
         nonlocal start
