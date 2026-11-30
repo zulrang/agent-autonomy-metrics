@@ -1,0 +1,96 @@
+[
+ {
+  "branch_hash": "8155a4b8cd6a9262",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": 0.001,
+  "end_reason": "cli_close",
+  "ended_at": "2026-11-20T09:05:00.000Z",
+  "errors": 0,
+  "events": [
+   {
+    "at": "2026-11-20T09:00:01.000Z",
+    "kind": "assignment",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-20T09:00:08.000Z",
+    "decided_at": "2026-11-20T09:00:09.000Z",
+    "kind": "permission_request",
+    "outcome": "approved",
+    "responder": "human",
+    "tool": "terminal"
+   },
+   {
+    "answered_at": "2026-11-20T09:01:40.000Z",
+    "ask_type": "plain_text",
+    "at": "2026-11-20T09:00:12.000Z",
+    "classifier_version": 1,
+    "kind": "ask",
+    "length": 29,
+    "responder": "human",
+    "text_hash": "d18722806668389e"
+   },
+   {
+    "at": "2026-11-20T09:01:40.000Z",
+    "intervention": "answer",
+    "kind": "intervention",
+    "responder": "human"
+   }
+  ],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "l-cli-1",
+  "parent": null,
+  "pr_refs": [],
+  "privacy_level": "metadata",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:7a38c3b10c35f3a2",
+  "role": "root",
+  "salt_epoch": "099b2e66",
+  "schema_version": 1,
+  "segments": 1,
+  "source": "hermes",
+  "source_label": "legacy",
+  "started_at": "2026-11-20T09:00:00.000Z",
+  "summary": {
+   "active_seconds": 16.0,
+   "asks": {
+    "plain_text.human": 1
+   },
+   "assignment_responder": "human",
+   "interventions": {
+    "answer.human": 1
+   },
+   "permission_requests": {
+    "approved.human": 1
+   },
+   "tool_calls": 2,
+   "turns": 2
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 40,
+   "output": 10
+  },
+  "turns": [
+   {
+    "ended_at": "2026-11-20T09:00:12.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:00:01.000Z",
+    "tool_calls": 2
+   },
+   {
+    "ended_at": "2026-11-20T09:01:45.000Z",
+    "input_tokens": null,
+    "output_tokens": null,
+    "started_at": "2026-11-20T09:01:40.000Z",
+    "tool_calls": 0
+   }
+  ]
+ }
+]
