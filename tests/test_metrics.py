@@ -53,6 +53,19 @@ class AutonomousRunTest(unittest.TestCase):
         runs, _ = runs_and_waits("t", events, [turn(0, 3), turn(4, 9)])
         self.assertEqual([(at(0), at(3)), (at(4), at(9))], [(r.started_at, r.ended_at) for r in runs])
 
+    def test_zero_length_turns_still_belong_to_runs(self):
+        events = [ev(0, "assignment"), ev(10, "intervention", "follow_up")]
+        runs, waits = runs_and_waits("t", events, [turn(0, 0, 1), turn(5, 5, 2), turn(10, 10, 3)])
+        self.assertEqual([(at(0), at(5), 2, 3), (at(10), at(10), 1, 3)],
+                         [(r.started_at, r.ended_at, r.turns, r.tool_calls) for r in runs])
+        self.assertEqual([300.0], [w.seconds for w in waits])
+
+    def test_a_stop_is_never_anchored_before_the_run_it_ends(self):
+        events = [ev(0, "assignment"), ev(10, "intervention", "follow_up"), ev(20, "intervention", "follow_up")]
+        _, waits = runs_and_waits("t", events, [turn(0, 5)])
+        self.assertEqual([300.0, 600.0], [w.seconds for w in waits],
+                         "the agent yielded at once after the follow-up at 10, so the second wait starts at 10")
+
     def test_a_turn_split_by_a_mid_turn_stop_counts_once(self):
         events = [ev(0, "assignment"), ev(5, "permission_request", "approved", resolved=5)]
         runs, _ = runs_and_waits("t", events, [turn(0, 10, 4)])

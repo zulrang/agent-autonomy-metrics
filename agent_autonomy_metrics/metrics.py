@@ -294,26 +294,32 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
     start: Optional[datetime] = None
     started_once = False
 
+    counted: Set[int] = set()
+
     def close(begin: datetime, end: datetime) -> None:
-        """Active time is clipped to the run. Turns and tool calls count in the run
-        where the turn started, so a turn split by a mid-turn Stop counts once."""
-        overlapping = [t for t in turns if begin <= t.started_at < end or (t.started_at < begin < t.ended_at)]
-        started = [t for t in overlapping if begin <= t.started_at < end]
-        if end <= begin and not overlapping:
+        """Active time is clipped to the run. A turn's count and tool calls go to the
+        first run whose span holds its start, bounds included, so a turn split by a
+        mid-turn Stop counts once and a zero-length turn still lands in a run."""
+        started = [i for i, t in enumerate(turns) if i not in counted and begin <= t.started_at <= end]
+        if end <= begin and not started:
             return
-        active = sum(max(0.0, (min(t.ended_at, end) - max(t.started_at, begin)).total_seconds())
-                     for t in overlapping)
-        runs.append(AutonomousRun(tree_key, begin, end, active, len(started), sum(t.tool_calls for t in started)))
+        counted.update(started)
+        active = sum(max(0.0, (min(t.ended_at, end) - max(t.started_at, begin)).total_seconds()) for t in turns)
+        runs.append(AutonomousRun(tree_key, begin, end, active, len(started),
+                                  sum(turns[i].tool_calls for i in started)))
 
     def stop_and_resume(stopped_at: datetime, resolved_at: datetime) -> None:
         nonlocal start
-        if start is not None and stopped_at >= start:
+        if start is not None:
+            stopped_at = max(stopped_at, start)  # the agent can't yield before the run it ends began
             close(start, stopped_at)
         waits.append(Wait(tree_key, stopped_at, max(stopped_at, resolved_at)))
         start = resolved_at
 
     def last_turn_end(before: datetime) -> datetime:
-        ends = [t.ended_at for t in turns if t.ended_at <= before]
+        """The end of the last turn that started before this input; a turn the input
+        itself starts doesn't count."""
+        ends = [t.ended_at for t in turns if t.started_at < before and t.ended_at <= before]
         return max(ends) if ends else before
 
     for e in sorted((e for e in events if e.responder == HUMAN), key=lambda e: e.at):
@@ -331,7 +337,7 @@ def runs_and_waits(tree_key: str, events: Sequence[EventRow],
         elif e.kind == "permission_request":
             stop_and_resume(e.at, e.resolved_at or e.at)
     if start is not None:
-        tail = [t.ended_at for t in turns if t.ended_at > start]
+        tail = [t.ended_at for t in turns if t.ended_at >= start]
         if tail:
             close(start, max(tail))
     return runs, waits
