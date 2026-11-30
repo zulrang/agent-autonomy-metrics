@@ -28,3 +28,9 @@ class PlainTextAskTest(unittest.TestCase):
         ask = plain_text_ask(text)
         if ask is not None:
             self.assertIn(ask.text, text)
+
+    def test_an_inline_code_block_inside_the_asking_paragraph(self):
+        message = "Run ```make test``` first, or should I skip it?"
+        ask = plain_text_ask(message)
+        self.assertIsNotNone(ask)
+        self.assertIn(ask.text, message)

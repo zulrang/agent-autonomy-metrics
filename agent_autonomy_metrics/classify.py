@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 PLAIN_TEXT_ASK_VERSION = 1
 
@@ -27,10 +27,19 @@ class PlainTextAsk:
     text: str
 
 
-def _last_paragraph(text: str) -> str:
-    without_code = _CODE_BLOCK_RE.sub(" ", text)
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", without_code) if p.strip()]
-    return paragraphs[-1] if paragraphs else ""
+def _last_paragraph(text: str) -> Tuple[str, str]:
+    """The last paragraph that isn't only code: (its text, its text with code masked out).
+
+    Code blocks are masked with spaces of the same length, so blank lines inside
+    code don't split paragraphs and paragraph spans line up with the original.
+    """
+    masked = _CODE_BLOCK_RE.sub(lambda m: " " * len(m.group(0)), text)
+    spans = [(m.start(), m.end()) for m in re.finditer(r"(?:(?!\n\s*\n)[\s\S])+", masked)
+             if masked[m.start():m.end()].strip()]
+    if not spans:
+        return "", ""
+    start, end = spans[-1]
+    return text[start:end].strip(), masked[start:end].strip()
 
 
 def plain_text_ask(message: str) -> Optional[PlainTextAsk]:
@@ -40,10 +49,10 @@ def plain_text_ask(message: str) -> Optional[PlainTextAsk]:
     a question mark or contains a request phrase such as "should I" or
     "let me know whether". The asking part is that last paragraph.
     """
-    paragraph = _last_paragraph(message)
-    if not paragraph:
+    paragraph, prose = _last_paragraph(message)
+    if not prose:
         return None
-    stripped = paragraph.rstrip(" *_`)\"'")
-    if stripped.endswith("?") or _ASK_PHRASES.search(paragraph):
+    stripped = prose.rstrip(" *_`)\"'")
+    if stripped.endswith("?") or _ASK_PHRASES.search(prose):
         return PlainTextAsk(paragraph)
     return None
