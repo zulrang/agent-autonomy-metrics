@@ -1,6 +1,6 @@
 ---
 status: accepted
-decided: by the project owner, 2026-11-29
+decided: by the build coordinator, 2026-11-29; owner reviews at merge
 ---
 # The T3 job gateway database is deferred past v1
 
