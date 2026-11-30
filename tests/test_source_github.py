@@ -318,5 +318,14 @@ class BugbotRegressionTest(unittest.TestCase):
         self.assertEqual(["8"], [c.comment_id for c in record.comments])
 
 
+    def test_a_draft_fixed_in_reply_does_not_mark_a_finding_fixed(self):
+        bug = "<!-- BUGBOT_BUG_ID: 11111111-2222-3333-4444-555555555555 -->"
+        draft_fix = dict(self.comment(2, "Fixed in `abcdef1`", "2026-11-20T11:00:00Z"), state="PENDING")
+        thread = {"isResolved": False, "comments": {"nodes": [dict(self.comment(1, bug), state="SUBMITTED"),
+                                                             draft_fix]}}
+        [finding] = github.pr_record("example-org/example-repo", self.node(threads=[thread]), self.ctx(), []).findings
+        self.assertEqual(("open", None), (finding.outcome.value, finding.fixed_at))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -260,10 +260,12 @@ def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
             add(_comment(posted, CommentKind.REVIEW, review_state=r.get("state")))
     findings: Dict[str, Finding] = {}
     for thread in _nodes(node.get("reviewThreads"), truncated, where + " threads"):
-        thread_comments = _nodes(thread.get("comments"), truncated, where + " thread comments")
+        # Inline comments of an unsubmitted draft review aren't posted yet: neither
+        # a comment nor a "Fixed in" reply.
+        thread_comments = [c for c in _nodes(thread.get("comments"), truncated, where + " thread comments")
+                           if c.get("state") != "PENDING"]
         for c in thread_comments:
-            if c.get("state") != "PENDING":  # an inline comment of an unsubmitted draft review
-                add(_comment(c, CommentKind.REVIEW_COMMENT))
+            add(_comment(c, CommentKind.REVIEW_COMMENT))
         finding = _finding(thread, thread_comments)
         if finding is not None:
             known = findings.get(finding.bug_id)
