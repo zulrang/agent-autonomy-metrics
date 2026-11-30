@@ -252,3 +252,38 @@ class GithubEndToEndTest(GithubTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BugbotRegressionTest(unittest.TestCase):
+    def ctx(self):
+        from agent_autonomy_metrics.collect import CollectContext
+        from agent_autonomy_metrics.config import SqliteOptions
+        now = datetime(2026, 11, 29, tzinfo=timezone.utc)
+        return CollectContext(now, now, FIXED_SALT, "central-a", SqliteOptions())
+
+    def node(self, comments=(), reviews=(), threads=()):
+        return {"number": 1, "createdAt": "2026-11-20T09:00:00Z", "state": "OPEN", "closedAt": None,
+                "mergedAt": None, "headRefName": "b", "headRefOid": "A" * 40,
+                "comments": {"nodes": list(comments)}, "reviews": {"nodes": list(reviews)},
+                "reviewThreads": {"nodes": list(threads)}}
+
+    def comment(self, database_id, body="hi", at="2026-11-20T10:00:00Z"):
+        return {"databaseId": database_id, "body": body, "createdAt": at, "author": {"__typename": "User"}}
+
+    def test_a_review_and_a_comment_with_the_same_id_are_both_kept(self):
+        node = self.node(comments=[self.comment(7)], reviews=[dict(self.comment(7), state="APPROVED")])
+        record = github.pr_record("example-org/example-repo", node, self.ctx(), [])
+        self.assertEqual({("issue_comment", "7"), ("review", "7")},
+                         {(c.kind.value, c.comment_id) for c in record.comments})
+
+    def test_a_bug_id_repeated_in_two_threads_is_one_finding(self):
+        bug = "<!-- BUGBOT_BUG_ID: 11111111-2222-3333-4444-555555555555 -->\\n**High Severity**"
+        first = {"isResolved": False, "comments": {"nodes": [self.comment(1, bug, "2026-11-20T10:00:00Z")]}}
+        repost = {"isResolved": True, "comments": {"nodes": [
+            self.comment(2, bug, "2026-11-21T10:00:00Z"),
+            self.comment(3, "Fixed in `abcdef1`", "2026-11-21T11:00:00Z")]}}
+        record = github.pr_record("example-org/example-repo", self.node(threads=[first, repost]), self.ctx(), [])
+        [finding] = record.findings
+        self.assertEqual(("fixed", datetime(2026, 11, 20, 10, tzinfo=timezone.utc)),
+                         (finding.outcome.value, finding.created_at),
+                         "first seen when it was first reported; fixed if any thread fixed it")

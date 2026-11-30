@@ -126,13 +126,13 @@ The reader runs only `gh api graphql` read queries (ADR-0007) and produces PR re
 | The PRs found, 20 per aliased query | One PR record each. Nested lists are read 100 at a time; items past 100 in one list are not read, and a note goes to stderr (unverified against real PRs). |
 | `state` OPEN / MERGED / CLOSED | `open` / `merged` / `closed`, with `createdAt`, `closedAt`, `mergedAt`. |
 | `headRefName`, `headRefOid` | Branch hash, and the lowercase head SHA. |
-| Issue comment | A comment of kind `issue_comment`. ID is `databaseId` (matches `#issuecomment-<id>`). |
+| Issue comment | A comment of kind `issue_comment`. ID is `databaseId` (matches `#issuecomment-<id>`). A comment is identified by its kind and ID together, because each kind numbers its IDs separately. |
 | Review-thread comment | `review_comment` (`#discussion_r<id>`). |
 | Review that is APPROVED or has a non-empty body | `review` with its state (`#pullrequestreview-<id>`). Other empty reviews are skipped. |
 | Author `__typename` Bot | `author_is_bot`. Logins and bodies are never kept. |
 | Body has `<!-- BUGBOT_REVIEW -->` or `<!-- BUGBOT_BUG_ID:` | `is_bugbot`, whoever the author is. |
 | Body has the prefix `<!-- agent-authored` | Agent marker. The id is the text after the colon if it is lowercase letters, digits and hyphens, else none (ADR-0015). |
-| Thread comment with `<!-- BUGBOT_BUG_ID: <id> -->` | A finding. Severity from `**Low/Medium/High Severity**`, else `unknown`. |
+| Thread comment with `<!-- BUGBOT_BUG_ID: <id> -->` | A finding. Severity from `**Low/Medium/High Severity**`, else `unknown`. A bug ID reported in several threads is one finding: first reported at the earliest time, with the furthest outcome (fixed, then dismissed, then open). |
 | A later reply in that thread starting "Fixed in `<sha>`" | The finding is `fixed`, at the reply's time. |
 | No such reply, thread resolved | `dismissed`. |
 | No such reply, thread unresolved | `open`. |

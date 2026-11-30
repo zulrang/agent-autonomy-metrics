@@ -195,6 +195,18 @@ def _finding(thread: Dict[str, Any], comments: List[Dict[str, Any]]) -> Optional
     return None
 
 
+_OUTCOME_RANK = {FindingOutcome.OPEN: 0, FindingOutcome.DISMISSED: 1, FindingOutcome.FIXED: 2}
+
+
+def _same_finding(a: Finding, b: Finding) -> Finding:
+    """One Bugbot ID reported in several threads (for example, re-posted) is one
+    finding: first reported at the earliest time, with the furthest outcome."""
+    first = min(a.created_at, b.created_at)
+    best = max((a, b), key=lambda f: (_OUTCOME_RANK[f.outcome], -(f.fixed_at or first).timestamp()))
+    severity = a.severity if a.severity is not Severity.UNKNOWN else b.severity
+    return Finding(a.bug_id, severity, first, best.outcome, best.fixed_at)
+
+
 def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
               truncated: List[str]) -> Optional[PrRecord]:
     number = node.get("number")
@@ -215,25 +227,27 @@ def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
         return None
 
     where = f"{repository}#{number}"
-    comments: Dict[str, Comment] = {}
+    # Issue comments, reviews and review comments number their IDs separately.
+    comments: Dict[Tuple[CommentKind, str], Comment] = {}
 
     def add(comment: Optional[Comment]) -> None:
         if comment is not None:
-            comments.setdefault(comment.comment_id, comment)
+            comments.setdefault((comment.kind, comment.comment_id), comment)
 
     for c in _nodes(node.get("comments"), truncated, where + " comments"):
         add(_comment(c, CommentKind.ISSUE_COMMENT))
     for r in _nodes(node.get("reviews"), truncated, where + " reviews"):
         if r.get("state") == "APPROVED" or (r.get("body") or "").strip():
             add(_comment(r, CommentKind.REVIEW, review_state=r.get("state")))
-    findings: List[Finding] = []
+    findings: Dict[str, Finding] = {}
     for thread in _nodes(node.get("reviewThreads"), truncated, where + " threads"):
         thread_comments = _nodes(thread.get("comments"), truncated, where + " thread comments")
         for c in thread_comments:
             add(_comment(c, CommentKind.REVIEW_COMMENT))
         finding = _finding(thread, thread_comments)
         if finding is not None:
-            findings.append(finding)
+            known = findings.get(finding.bug_id)
+            findings[finding.bug_id] = finding if known is None else _same_finding(known, finding)
 
     head_ref, head_oid = node.get("headRefName"), node.get("headRefOid")
     return PrRecord(
@@ -242,7 +256,7 @@ def pr_record(repository: str, node: Dict[str, Any], ctx: CollectContext,
         head_branch_hash=ctx.salt.hash_branch(head_ref) if isinstance(head_ref, str) and head_ref else None,
         head_sha=head_oid.lower() if isinstance(head_oid, str) and head_oid else None,
         comments=tuple(sorted(comments.values(), key=lambda c: (c.created_at, c.comment_id))),
-        findings=tuple(sorted(findings, key=lambda f: (f.created_at, f.bug_id))))
+        findings=tuple(sorted(findings.values(), key=lambda f: (f.created_at, f.bug_id))))
 
 
 # --- entry points ---------------------------------------------------------
