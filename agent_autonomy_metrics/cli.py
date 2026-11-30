@@ -14,7 +14,7 @@ from .merge import merge
 from .model import SourceKind
 from .privacy import SALT_FILE, SaltMissing
 from .pull import pull_all
-from .sources import claude_code, codex, cursor_agent, t3_code
+from .sources import claude_code, codex, cursor_agent, github, t3_code
 from .schedule import describe, runner_path, snippet
 
 DB_NAME = "merged.sqlite"
@@ -25,6 +25,7 @@ READERS: Dict[SourceKind, SourceReader] = {
     SourceKind.T3_CODE: t3_code.read,
     SourceKind.CODEX: codex.read,
     SourceKind.CURSOR_AGENT: cursor_agent.read,
+    SourceKind.GITHUB: github.read,
 }
 
 

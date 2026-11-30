@@ -112,3 +112,28 @@ Fixture: `tests/fixtures/cursor_agent/basic/projects/`, Golden: `tests/golden/cu
 | PR URLs in any block | `pr_refs`. |
 
 No tokens, cost, branch, repository, GitHub posts or commit SHAs: the transcripts hold none of them (tool results are not recorded).
+
+## GitHub
+
+Fixtures: `tests/fixtures/github/` (`search.json`, `prs.json`, synthetic GraphQL responses). Golden: `tests/golden/github/basic.json`.
+
+The reader runs only `gh api graphql` read queries (ADR-0007) and produces PR records; linking and attribution happen in the merge (ADR-0015, ADR-0016). Response shapes follow the public GraphQL schema; no real response has been checked (unverified).
+
+| Evidence | Becomes |
+| --- | --- |
+| Config `owners` entry `owner` / `owner/repo` | Search qualifier `user:owner` / `repo:owner/repo`. A result outside the allowlist is dropped (ADR-0031). |
+| Per entry: an `updated:>=<since>` search (`YYYY-MM-DDTHH:MM:SS+00:00`, GitHub's documented syntax, rounded down to the second), plus an `is:open` search | The PRs to read: those updated in the window and every open PR (ADR-0021). Paginated 100 at a time. GitHub search returns at most 1,000 results per query; a search that matched more is noted in the log. |
+| The PRs found, 20 per aliased query | One PR record each. Nested lists are read 100 at a time; items past 100 in one list are not read, and a note goes to stderr (unverified against real PRs). |
+| `state` OPEN / MERGED / CLOSED | `open` / `merged` / `closed`, with `createdAt`, `closedAt`, `mergedAt`. |
+| `headRefName`, `headRefOid` | Branch hash, and the lowercase head SHA. |
+| Issue comment | A comment of kind `issue_comment`. ID is `databaseId` (matches `#issuecomment-<id>`). A comment is identified by its kind and ID together, because each kind numbers its IDs separately. |
+| Review-thread comment | `review_comment` (`#discussion_r<id>`). A `PENDING` one belongs to an unsubmitted draft review and is skipped, both as a comment and as a "Fixed in" reply. |
+| Review that is APPROVED or has a non-empty body | `review` with its state (`#pullrequestreview-<id>`), timed at `submittedAt` (when it was posted), else `createdAt`. Other empty reviews, and `PENDING` drafts, are skipped. |
+| Author `__typename` Bot | `author_is_bot`. Logins and bodies are never kept. |
+| Body has `<!-- BUGBOT_REVIEW -->` or `<!-- BUGBOT_BUG_ID:` | `is_bugbot`, whoever the author is. |
+| Body has the prefix `<!-- agent-authored` | Agent marker. The id is the text after the colon if it is lowercase letters, digits and hyphens, else none (ADR-0015). |
+| Thread comment with `<!-- BUGBOT_BUG_ID: <id> -->` | A finding. Severity from `**Low/Medium/High Severity**`, else `unknown`. A bug ID reported in several threads is one finding: first reported at the earliest time, with the furthest outcome (fixed, then dismissed, then open). |
+| A later reply in that thread starting "Fixed in `<sha>`" | The finding is `fixed`, at the reply's time. |
+| No such reply, thread resolved | `dismissed`. |
+| No such reply, thread unresolved | `open`. |
+| `gh` missing, non-zero exit, or GraphQL errors | The source fails for the run and the batch records the error type. |
