@@ -208,3 +208,9 @@ class BugbotRegressionTest(TempDirTestCase):
         self.assertEqual({uid, only_revert}, set(sessions))
         self.assertEqual(2, len([e for e in sessions[uid].events if isinstance(e, (Assignment, Intervention))]),
                          "the original rollout, not its revert copy")
+
+    def test_only_a_shell_wrapper_is_unwrapped(self):
+        self.assertEqual("git -c user.name=x commit -m wip",
+                         codex._command_text(["git", "-c", "user.name=x", "commit", "-m", "wip"]))
+        self.assertEqual("gh pr comment 3", codex._command_text(["bash", "-lc", "gh pr comment 3"]))
+        self.assertEqual("gh pr comment 3", codex._command_text(["/usr/bin/zsh", "-c", "gh pr comment 3"]))

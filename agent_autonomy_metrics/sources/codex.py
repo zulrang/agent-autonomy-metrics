@@ -47,10 +47,18 @@ def _is_injected(text: str) -> bool:
     return not text.strip() or text.lstrip().startswith("# AGENTS.md") or _WRAPPER_RE.match(text) is not None
 
 
+_SHELLS = {"bash", "sh", "zsh", "dash", "fish"}
+
+
 def _command_text(command: Any) -> str:
+    """The command a shell call ran. Only a shell wrapper (`bash -lc <script>`) is
+    unwrapped; `git -c key=value ...` is a command, not a wrapper."""
     if isinstance(command, list) and command:
         parts = [str(c) for c in command]
-        return parts[2] if len(parts) >= 3 and parts[1] in ("-c", "-lc") else " ".join(parts)
+        shell = parts[0].replace("\\", "/").rsplit("/", 1)[-1]
+        if shell in _SHELLS and len(parts) >= 3 and parts[1] in ("-c", "-lc"):
+            return parts[2]
+        return " ".join(parts)
     return command if isinstance(command, str) else ""
 
 
