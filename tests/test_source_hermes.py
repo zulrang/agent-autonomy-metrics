@@ -368,3 +368,16 @@ class RotationSurfaceTest(unittest.TestCase):
                                              {"source": "local", "created_source": None}))
         self.assertFalse(hermes._same_surface({"source": "local", "created_source": "cli"},
                                               {"source": "local", "created_source": "tui"}))
+
+
+class InterruptMarkerTest(unittest.TestCase):
+    @given(st.sampled_from(["[Command interrupted]", "[Tool execution cancelled — terminal was abandoned: stop]",
+                            "Operation interrupted: user pressed Ctrl-C"]),
+           st.sampled_from(["output", "error", "message"]))
+    def test_an_interrupt_inside_a_json_tool_result_is_still_an_interrupt(self, marker, field):
+        import json
+        self.assertTrue(hermes.is_interrupt("tool", marker, {}))
+        self.assertTrue(hermes.is_interrupt("tool", json.dumps({field: marker, "exit_code": 130}), {}))
+
+    def test_ordinary_text_mentioning_cancellation_is_not_an_interrupt(self):
+        self.assertFalse(hermes.is_interrupt("user", "please explain [Tool execution cancelled messages", {}))

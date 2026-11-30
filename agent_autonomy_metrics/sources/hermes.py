@@ -180,7 +180,8 @@ def is_interrupt(role: str, content: str, metadata: Dict[str, Any]) -> bool:
         return True
     if text.startswith(INTERRUPT_PREFIXES):
         return True
-    return role == "tool" and any(m in content for m in INTERRUPT_MARKERS)
+    # Tool results are usually JSON, so a marker sits inside a field, not at the start.
+    return role == "tool" and any(m in content for m in INTERRUPT_MARKERS + INTERRUPT_PREFIXES)
 
 
 # --- messages -------------------------------------------------------------------
