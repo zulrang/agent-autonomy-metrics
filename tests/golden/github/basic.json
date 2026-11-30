@@ -1,0 +1,229 @@
+[
+ {
+  "closed_at": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "comments": [
+   {
+    "agent_id": null,
+    "author_is_bot": true,
+    "comment_id": "7001",
+    "created_at": "2026-11-20T09:30:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": true,
+    "kind": "review",
+    "review_state": "COMMENTED"
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": true,
+    "comment_id": "8001",
+    "created_at": "2026-11-20T09:31:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": true,
+    "kind": "review_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": true,
+    "comment_id": "8003",
+    "created_at": "2026-11-20T09:31:01.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": true,
+    "kind": "review_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": true,
+    "comment_id": "8005",
+    "created_at": "2026-11-20T09:31:02.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": true,
+    "kind": "review_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "9001",
+    "created_at": "2026-11-20T10:00:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": false,
+    "kind": "issue_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": "claude-code",
+    "author_is_bot": false,
+    "comment_id": "9002",
+    "created_at": "2026-11-20T10:05:00.000Z",
+    "has_agent_marker": true,
+    "is_bugbot": false,
+    "kind": "issue_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "9003",
+    "created_at": "2026-11-20T10:10:00.000Z",
+    "has_agent_marker": true,
+    "is_bugbot": false,
+    "kind": "issue_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": "claude-code",
+    "author_is_bot": false,
+    "comment_id": "8002",
+    "created_at": "2026-11-20T11:00:00.000Z",
+    "has_agent_marker": true,
+    "is_bugbot": false,
+    "kind": "review_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "8004",
+    "created_at": "2026-11-20T11:05:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": false,
+    "kind": "review_comment",
+    "review_state": null
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "7002",
+    "created_at": "2026-11-21T08:00:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": false,
+    "kind": "review",
+    "review_state": "APPROVED"
+   },
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "7004",
+    "created_at": "2026-11-21T08:10:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": false,
+    "kind": "review",
+    "review_state": "COMMENTED"
+   }
+  ],
+  "created_at": "2026-11-20T09:00:00.000Z",
+  "findings": [
+   {
+    "bug_id": "11111111-1111-1111-1111-111111111111",
+    "created_at": "2026-11-20T09:31:00.000Z",
+    "fixed_at": "2026-11-20T11:00:00.000Z",
+    "outcome": "fixed",
+    "severity": "high"
+   },
+   {
+    "bug_id": "22222222-2222-2222-2222-222222222222",
+    "created_at": "2026-11-20T09:31:01.000Z",
+    "fixed_at": null,
+    "outcome": "dismissed",
+    "severity": "medium"
+   },
+   {
+    "bug_id": "33333333-3333-3333-3333-333333333333",
+    "created_at": "2026-11-20T09:31:02.000Z",
+    "fixed_at": null,
+    "outcome": "open",
+    "severity": "unknown"
+   }
+  ],
+  "head_branch_hash": "bc28f0f014735f4e",
+  "head_sha": "abcdef1234567890abcdef1234567890abcdef12",
+  "host_label": "workstation-a",
+  "merged_at": null,
+  "native_id": "example-org/example-repo#12",
+  "number": 12,
+  "record": "pr",
+  "repository": "example-org/example-repo",
+  "schema_version": 1,
+  "source": "github",
+  "state": "open"
+ },
+ {
+  "closed_at": "2026-11-12T09:00:00.000Z",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "comments": [
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "7101",
+    "created_at": "2026-11-11T09:00:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": false,
+    "kind": "review",
+    "review_state": "APPROVED"
+   }
+  ],
+  "created_at": "2026-11-10T09:00:00.000Z",
+  "findings": [],
+  "head_branch_hash": "e330236debc93662",
+  "head_sha": "0123456789abcdef0123456789abcdef01234567",
+  "host_label": "workstation-a",
+  "merged_at": "2026-11-12T09:00:00.000Z",
+  "native_id": "example-org/example-repo#13",
+  "number": 13,
+  "record": "pr",
+  "repository": "example-org/example-repo",
+  "schema_version": 1,
+  "source": "github",
+  "state": "merged"
+ },
+ {
+  "closed_at": "2026-11-06T09:00:00.000Z",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "comments": [
+   {
+    "agent_id": null,
+    "author_is_bot": false,
+    "comment_id": "9101",
+    "created_at": "2026-11-05T10:00:00.000Z",
+    "has_agent_marker": false,
+    "is_bugbot": false,
+    "kind": "issue_comment",
+    "review_state": null
+   }
+  ],
+  "created_at": "2026-11-05T09:00:00.000Z",
+  "findings": [],
+  "head_branch_hash": "477627b380800e3a",
+  "head_sha": "deadbeef00112233445566778899aabbccddeeff",
+  "host_label": "workstation-a",
+  "merged_at": null,
+  "native_id": "example-org/example-repo#14",
+  "number": 14,
+  "record": "pr",
+  "repository": "example-org/example-repo",
+  "schema_version": 1,
+  "source": "github",
+  "state": "closed"
+ },
+ {
+  "closed_at": "2026-11-15T12:00:00.000Z",
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "comments": [],
+  "created_at": "2026-11-15T09:00:00.000Z",
+  "findings": [],
+  "head_branch_hash": "30d6575c1ac03d72",
+  "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
+  "host_label": "workstation-a",
+  "merged_at": "2026-11-15T12:00:00.000Z",
+  "native_id": "example-user/side-repo#3",
+  "number": 3,
+  "record": "pr",
+  "repository": "example-user/side-repo",
+  "schema_version": 1,
+  "source": "github",
+  "state": "merged"
+ }
+]

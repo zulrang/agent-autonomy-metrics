@@ -1,0 +1,97 @@
+{
+ "is:pr is:open repo:example-user/side-repo|": {
+  "data": {
+   "search": {
+    "nodes": [],
+    "pageInfo": {
+     "endCursor": null,
+     "hasNextPage": false
+    }
+   }
+  }
+ },
+ "is:pr is:open user:example-org|": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "number": 12,
+      "repository": {
+       "nameWithOwner": "example-org/example-repo"
+      }
+     }
+    ],
+    "pageInfo": {
+     "endCursor": null,
+     "hasNextPage": false
+    }
+   }
+  }
+ },
+ "is:pr repo:example-user/side-repo updated:>=2026-11-01T00:00:00.000Z|": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "number": 3,
+      "repository": {
+       "nameWithOwner": "example-user/side-repo"
+      }
+     }
+    ],
+    "pageInfo": {
+     "endCursor": null,
+     "hasNextPage": false
+    }
+   }
+  }
+ },
+ "is:pr user:example-org updated:>=2026-11-01T00:00:00.000Z|": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "number": 12,
+      "repository": {
+       "nameWithOwner": "example-org/example-repo"
+      }
+     },
+     {
+      "number": 13,
+      "repository": {
+       "nameWithOwner": "example-org/example-repo"
+      }
+     },
+     {
+      "number": 99,
+      "repository": {
+       "nameWithOwner": "other-org/elsewhere"
+      }
+     }
+    ],
+    "pageInfo": {
+     "endCursor": "cursor-1",
+     "hasNextPage": true
+    }
+   }
+  }
+ },
+ "is:pr user:example-org updated:>=2026-11-01T00:00:00.000Z|cursor-1": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "number": 14,
+      "repository": {
+       "nameWithOwner": "example-org/example-repo"
+      }
+     }
+    ],
+    "pageInfo": {
+     "endCursor": null,
+     "hasNextPage": false
+    }
+   }
+  }
+ }
+}
