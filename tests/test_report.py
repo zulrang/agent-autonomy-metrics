@@ -147,11 +147,9 @@ class EmptyTreeTest(TempDirTestCase):
     def test_an_empty_tree_changes_item_10_only(self, records):
         before = self.report_of(records)
         after = self.report_of([*records, self.empty_root(records[0])])
-        for item, measure in ((1, "trees"), (4, "trees"), (9, "trees"), (9, "cost_usd.total"),
-                              (9, "tokens.total")):
-            self.assertEqual(self.totals(before, item, measure), self.totals(after, item, measure),
-                             f"item {item} {measure}")
-        self.assertEqual(self.totals(before, 5, "trees"), self.totals(after, 5, "trees"))
+        tree_items = lambda report: {(r.item, r.week, r.measure): r.value for r in report.rows
+                                     if r.item in (1, 4, 5, 9) and r.dimension == "all"}
+        self.assertEqual(tree_items(before), tree_items(after), "every measure of items 1, 4, 5 and 9")
         self.assertEqual(self.totals(before, 10, "sessions") + 1, self.totals(after, 10, "sessions"))
         self.assertEqual(self.totals(before, 10, "end_reason.cron_suppressed") + 1,
                          self.totals(after, 10, "end_reason.cron_suppressed"))
