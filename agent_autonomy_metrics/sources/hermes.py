@@ -286,6 +286,7 @@ class _Fold:
     last_text_at: Optional[datetime] = None
     pending_plain_asks: List[int] = field(default_factory=list)  # indices into `events`
     seen_assignment: bool = False
+    kickoff_at: Optional[datetime] = None  # a Hermes notification ahead of any prompt, not yet the Assignment
     pending: Dict[str, _Call] = field(default_factory=dict)
     open_asks: Dict[str, Tuple[datetime, str]] = field(default_factory=dict)
 
@@ -347,9 +348,15 @@ class _Fold:
     def user(self, m: Message) -> None:
         notification = m.display_kind in NOTIFICATION_DISPLAY_KINDS
         if notification and not self.seen_assignment:
-            return  # Hermes's own context ahead of the first prompt is not the Assignment
+            # Context Hermes places ahead of the first prompt. It is the Assignment only if the agent
+            # acts on it before a prompt arrives (see `assistant`).
+            if self.kickoff_at is None:
+                self.kickoff_at = m.at
+                self.start_turn(m.at)
+            return
         if not self.seen_assignment:
             self.seen_assignment = True
+            self.kickoff_at, self.turn_start = None, None  # the agent did nothing on the kickoff
             self.events.append(Assignment(m.at, self.responder))
             self.start_turn(m.at)
             return
@@ -370,6 +377,9 @@ class _Fold:
         self.start_turn(m.at)
 
     def assistant(self, m: Message) -> None:
+        if not self.seen_assignment and self.kickoff_at is not None:
+            self.seen_assignment = True
+            self.events.append(Assignment(self.kickoff_at, Responder.AUTOMATED))
         self.touch(m.at)
         for entry in m.tool_calls:
             calls = inner_calls(entry)

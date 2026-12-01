@@ -395,6 +395,33 @@ class HermesPropertyTest(HermesCase):
         self.assertEqual(len(kinds) + 1, len(asks))
         self.assertEqual({(Responder.HUMAN, at(60))}, {(a.responder, a.answered_at) for a in asks})
 
+    @given(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), st.booleans())
+    def test_a_kickoff_notification_is_the_assignment_only_when_the_agent_acts_on_it(self, kind, acted):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind"]
+        rows = [{"id": 1, "session_id": "p-1", "role": "user", "content": "[synthetic]", "timestamp": T0,
+                 "message_uid": "k", "display_kind": kind}]
+        if acted:
+            rows.append({"id": 2, "session_id": "p-1", "role": "assistant", "content": "Should I start?",
+                         "timestamp": T0 + 5, "message_uid": "a"})
+        rows.append({"id": 3, "session_id": "p-1", "role": "user", "content": "Yes, start.",
+                     "timestamp": T0 + 20, "message_uid": "u"})
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            session = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, rows))
+        inputs = [(e.at, type(e).__name__, getattr(e, "kind", None), e.responder) for e in session.events
+                  if isinstance(e, (Assignment, Intervention))]
+        if acted:
+            self.assertEqual([(at(0), "Assignment", None, Responder.AUTOMATED),
+                              (at(20), "Intervention", InterventionKind.ANSWER, Responder.HUMAN)], inputs)
+            [ask] = [e for e in session.events if isinstance(e, Ask)]
+            self.assertEqual((Responder.HUMAN, at(20)), (ask.responder, ask.answered_at))
+            self.assertEqual((at(0), at(5)), (session.turns[0].started_at, session.turns[0].ended_at),
+                             "the agent's work on the kickoff is a turn")
+        else:
+            self.assertEqual([(at(20), "Assignment", None, Responder.HUMAN)], inputs)
+            self.assertEqual([at(20)], [t.started_at for t in session.turns], "no empty kickoff turn")
+
     @given(st.floats(min_value=1.7952e9, max_value=1.7960e9, allow_nan=False))
     def test_epoch_float_timestamps_normalize_to_utc(self, seconds):
         import tempfile

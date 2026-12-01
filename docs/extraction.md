@@ -156,7 +156,8 @@ Window: a Session is kept when its `started_at`, its `ended_at` or any of its me
 | Rows sharing a `message_uid` in one Session | One message. The `active = 1` copy wins, else the earliest row. A database without `message_uid` is not deduplicated. |
 | `active = 0` and `compacted = 0` rows (rewound) | Kept: the turn happened. |
 | Input responder | `created_source` first, then `source`, ignoring unrecognized values: `cli`, `tui`, `desktop`, `gui`, `acp` and the chat platforms (`telegram`, `discord`, `slack`, ...) → `human`; `cron`, `scheduled`, `batch`, `webhook` → `automated`; `subagent` → `orchestrator`. `local`, `oneshot`, `tool`, `kanban`, `api-server` and anything else → `unknown`. |
-| First `user` message that is not a Hermes notification (below) | The Assignment, with the input responder. A notification ahead of it is not an input. |
+| First `user` message that is not a Hermes notification (below) | The Assignment, with the input responder. |
+| A Hermes notification ahead of every other `user` row | A kickoff. If an assistant row follows before any prompt, the agent acted on it: the kickoff is the Assignment, responder `automated`, and starts the first turn; the person's first row is then an `answer` or `follow_up`. Otherwise it is not an input and leaves no turn. |
 | Later `user` message with `display_kind = 'steer'` | A `steer`, responder `human`. It does not end the turn. |
 | Later `user` message with `display_kind` `hidden`, `internal_notification`, `process_complete` or `async_delegation_complete` | Hermes's own notification: a `follow_up` with responder `automated`. It ends the turn and starts a new one, but never answers a plain-text ask. The next input that is not a notification answers every plain-text ask still waiting, including asks the agent made after a notification woke it. |
 | Any other later `user` message | An `answer` after a plain-text ask, else a `follow_up`, with the input responder. |
