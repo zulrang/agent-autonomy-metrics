@@ -54,6 +54,9 @@ def asks(draw):
     ask_type = draw(st.sampled_from(list(AskType)))
     answered = draw(st.booleans())
     responder = draw(responders) if answered else Responder.UNKNOWN
+    if ask_type is AskType.STRUCTURED and draw(st.booleans()):
+        return Ask(at, ask_type, None, 0, None, responder,
+                   at + timedelta(seconds=draw(st.integers(0, 9999))) if answered else None)
     return Ask(at, ask_type, draw(hashes), draw(st.integers(0, 5000)),
                1 if ask_type is AskType.PLAIN_TEXT else None, responder,
                at + timedelta(seconds=draw(st.integers(0, 9999))) if answered else None)

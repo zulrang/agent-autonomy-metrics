@@ -11,7 +11,7 @@ Every item is computed over a window (default 30 days, ending today in UTC), buc
 | 3 | Human latency | when the human responded | `waits`, median and p90 seconds |
 | 4 | Asks and permission requests by responder | tree start | `ask.<responder>`, `ask.<type>.<responder>`, `permission.<responder>` |
 | 5 | Assignments by responder | tree start | `assignment.<responder>` of the tree's root Session |
-| 6 | Top recurring decisions | whole window | the 10 ask hashes seen in the most Session trees of one repository, within one recurrence epoch, plus the count of repeat asks. Trees with no known repository count toward repeat asks only. |
+| 6 | Top recurring decisions | whole window | the 10 ask hashes seen in the most Session trees of one repository, within one recurrence epoch, plus the count of repeat asks. Trees with no known repository count toward repeat asks only. An ask without a hash (ADR-0044) is neither. |
 | 7 | Bugbot findings | finding time | `findings`, `severity.<level>`, `outcome.<fixed/dismissed/open>`, median time to fix |
 | 8 | Human share of PR comments | comment time | `comments`, `human_inferred`, `agent`, `human_share_upper_bound`, `coverage` |
 | 9 | Cost and tokens per Session tree | tree start (ADR-0026) | total and per-tree cost and tokens |

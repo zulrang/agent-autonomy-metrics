@@ -7,6 +7,7 @@ the two records join into one Session downstream.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
@@ -48,6 +49,7 @@ _CREATED_BY = {"user": Responder.HUMAN, "agent": Responder.ORCHESTRATOR, "system
 _CREATION_SOURCE = {"web": Responder.HUMAN, "mobile": Responder.HUMAN, "mcp": Responder.ORCHESTRATOR,
                     "provider": Responder.ORCHESTRATOR}
 INTERRUPT_ITEM = "run_interrupt_request"
+GENERIC_QUESTION_ID = re.compile(r"q[0-9]+(?:_other)?")
 # The start of a run_interrupt_request `message`: who stopped the run.
 _INTERRUPTED_BY = (("Stopped by user", Responder.HUMAN), ("Stopped by an agent", Responder.ORCHESTRATOR))
 
@@ -95,15 +97,19 @@ def permission_outcome(status: Any, decision: Any) -> PermissionOutcome:
     return PermissionOutcome.UNKNOWN
 
 
-def user_input_text(payload: Dict[str, Any]) -> str:
+def user_input_text(payload: Dict[str, Any]) -> Optional[str]:
     """What a user_input request hash covers. The request keeps the questions' IDs (the keys of
-    `answers`), never the answer text. Question text and options are used when a payload has them."""
+    `answers`), never the answer text. Question text and options are used when a payload has them.
+
+    None when nothing identifies the question: no answers, or only generic IDs such as `q1` and
+    `q1_other`, which every such ask shares, so their hash would recur everywhere (ADR-0044)."""
     if payload.get("questions"):
         return structured_ask_text({"questions": payload["questions"]})
     answers = payload.get("answers")
-    if isinstance(answers, dict) and answers:
-        return "\x1e".join(sorted(str(key) for key in answers))
-    return "user_input"
+    keys = sorted(str(key) for key in answers) if isinstance(answers, dict) else []
+    if not keys or all(GENERIC_QUESTION_ID.fullmatch(key) for key in keys):
+        return None
+    return "\x1e".join(keys)
 
 
 def role_and_links(payload: Dict[str, Any]) -> Tuple[SessionRole, Optional[SessionRef], Optional[SessionRef]]:
@@ -231,8 +237,8 @@ def request_events(requests: List[Dict[str, Any]], salt: Hasher) -> List[Event]:
         if kind == "user_input":
             answered = resolved if status == "resolved" else None
             text = user_input_text(payload)
-            events.append(Ask(at, AskType.STRUCTURED, salt.hash_text(text), len(normalize_text(text)), None,
-                              Responder.UNKNOWN, answered))
+            digest, length = (salt.hash_text(text), len(normalize_text(text))) if text else (None, 0)
+            events.append(Ask(at, AskType.STRUCTURED, digest, length, None, Responder.UNKNOWN, answered))
             if answered is not None:
                 events.append(Intervention(answered, InterventionKind.ANSWER, Responder.UNKNOWN))
         elif kind in APPROVAL_KINDS:

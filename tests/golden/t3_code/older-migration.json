@@ -36,7 +36,7 @@
   "repository": "h:7a38c3b10c35f3a2",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 1,
   "source": "t3_code",
   "source_label": null,

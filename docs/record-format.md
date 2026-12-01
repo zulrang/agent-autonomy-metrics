@@ -1,6 +1,6 @@
-# Record format (schema version 1)
+# Record format (schema version 2)
 
-A batch file (`<destination_dir>/<host_label>/<YYYY-MM-DD>.jsonl`, ADR-0019) holds one JSON object per line. Every line has `record` (its type) and `schema_version` (ADR-0038). The code that writes and reads these lines is `agent_autonomy_metrics/records.py`, and the types it validates against are in `agent_autonomy_metrics/model.py`.
+A batch file (`<destination_dir>/<host_label>/<YYYY-MM-DD>.jsonl`, ADR-0019) holds one JSON object per line. Every line has `record` (its type) and `schema_version` (ADR-0038). Collectors write version 2. The merge also reads version 1, which differs only in that every ask has a `text_hash`. The code that writes and reads these lines is `agent_autonomy_metrics/records.py`, and the types it validates against are in `agent_autonomy_metrics/model.py`.
 
 No record holds conversation text, a raw path, a branch name, a hostname or a GitHub login (ADR-0012, ADR-0029).
 
@@ -31,7 +31,7 @@ Event kinds:
 
 - `assignment`: `responder`.
 - `intervention`: `intervention` (`answer`, `steer`, `interrupt`, `follow_up`) and `responder`.
-- `ask`: `ask_type` (`structured` or `plain_text`), `text_hash`, `length`, `classifier_version` (plain-text asks only), `responder` (who answered) and `answered_at`.
+- `ask`: `ask_type` (`structured` or `plain_text`), `text_hash` (null on a structured ask with nothing that names its question, and then `length` is 0, ADR-0044), `length`, `classifier_version` (plain-text asks only), `responder` (who answered) and `answered_at`.
 - `permission_request`: `tool`, `outcome` (`approved`, `denied`, `unknown`), `responder` (who decided) and `decided_at`. A permission decision is an Intervention. It is recorded once, here.
 
 ## `pr`

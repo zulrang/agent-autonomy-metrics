@@ -118,7 +118,8 @@ class T3CodeExtractionTest(T3CodeCase):
         got = [(e.at.strftime("%H:%M"), e.kind, e.responder) for e in of(self.s["thread-d"], Intervention)]
         self.assertEqual([("12:10", InterventionKind.INTERRUPT, Responder.HUMAN),
                           ("12:15", InterventionKind.INTERRUPT, Responder.ORCHESTRATOR),  # its result item is skipped
-                          ("12:20", InterventionKind.FOLLOW_UP, Responder.HUMAN)], got)  # creationSource mobile
+                          ("12:20", InterventionKind.FOLLOW_UP, Responder.HUMAN),  # creationSource mobile
+                          ("12:26", InterventionKind.ANSWER, Responder.UNKNOWN)], got)  # the user_input request
 
     def test_plain_text_ask_is_classified_hashed_and_answered(self):
         [ask] = of(self.s["thread-a"], Ask)
@@ -142,6 +143,12 @@ class T3CodeExtractionTest(T3CodeCase):
         self.assertEqual(FIXED_SALT.hash_text("q-scope"), ask.text_hash, "the answer text is never hashed")
         self.assertEqual([(utc(2026, 11, 22, 9, 6), InterventionKind.ANSWER)],
                          [(e.at, e.kind) for e in of(b, Intervention)])
+
+    def test_a_user_input_ask_with_only_generic_question_ids_has_no_hash(self):
+        [ask] = of(self.s["thread-d"], Ask)
+        self.assertEqual((None, 0, utc(2026, 11, 21, 12, 26)), (ask.text_hash, ask.length, ask.answered_at))
+        [named] = of(self.s["thread-b"], Ask)
+        self.assertIsNotNone(named.text_hash, "a named question ID still hashes")
 
     def test_approval_requests_map_decisions_and_name_the_kind_as_the_tool(self):
         got = [(p.tool, p.outcome, p.responder) for p in of(self.s["thread-b"], PermissionRequest)]
@@ -220,7 +227,7 @@ class PermissionAndAskRulesTest(unittest.TestCase):
         self.assertEqual(claude_code.structured_ask_text(
             {"questions": [{"question": "Which?", "options": [{"label": "A"}, {"label": "B"}]}]}), with_questions)
         self.assertEqual("a\x1eb", t3_code.user_input_text({"answers": {"b": "secret", "a": "secret"}}))
-        self.assertEqual("user_input", t3_code.user_input_text({}))
+        self.assertIsNone(t3_code.user_input_text({}), "nothing names the question")
 
 
 class ColumnOrderTest(T3CodeCase):
@@ -324,6 +331,20 @@ class ConversationInvariantsTest(unittest.TestCase):
                      if m.startswith("Stopped by an agent") else Responder.UNKNOWN)
                     for i, (kind, m) in enumerate(items) if kind == "run_interrupt_request"]
         self.assertEqual(expected, got)
+
+    @given(st.lists(st.from_regex(r"\Aq[0-9]{1,3}(_other)?\Z"), max_size=4),
+           st.lists(st.from_regex(r"\A[a-z][a-z0-9_-]{0,8}\Z").filter(
+               lambda k: not __import__("re").fullmatch(r"q[0-9]+(_other)?", k)), max_size=2))
+    def test_only_an_ask_named_by_something_besides_generic_ids_has_a_hash(self, generic, named):
+        payload = {"kind": "user_input", "status": "resolved", "createdAt": "2026-11-20T09:00:00.000Z",
+                   "resolvedAt": "2026-11-20T09:01:00.000Z", "answers": {k: "x" for k in generic + named}}
+        [ask] = of_events(t3_code.request_events([{"payload_json": __import__("json").dumps(payload)}],
+                                                 FIXED_SALT), Ask)
+        self.assertEqual(bool(named), ask.text_hash is not None)
+        with_questions = dict(payload, questions=[{"id": "q1", "question": "Which?", "options": []}])
+        [ask] = of_events(t3_code.request_events([{"payload_json": __import__("json").dumps(with_questions)}],
+                                                 FIXED_SALT), Ask)
+        self.assertIsNotNone(ask.text_hash, "question text always hashes, whatever the IDs")
 
 def of_events(events, cls):
     return [e for e in events if isinstance(e, cls)]
