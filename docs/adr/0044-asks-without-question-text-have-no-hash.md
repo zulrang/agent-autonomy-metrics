@@ -19,4 +19,5 @@ A T3 Code `user_input` request keeps no question text, so v1 hashed its answer k
 ## Consequences
 
 - Recurring decisions count only asks whose question can be told apart.
+- Batches already written keep their version 1 hashes of generic IDs and of `user_input`. Days outside the lookback window are never collected again (ADR-0021), so a report window that reaches back before the upgrade still shows that cluster until those days age out.
 - A driver whose IDs are generic but whose payload carries `questions` still hashes the question text.
