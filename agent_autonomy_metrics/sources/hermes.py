@@ -440,6 +440,8 @@ class _Fold:
         self.start_turn(m.at)
 
     def finish(self) -> None:
+        if not self.seen_assignment:
+            self.turn_start = None  # a kickoff nothing acted on is not a turn
         self.end_turn()
         self.close_plain_ask()
         for asked_at, text in self.open_asks.values():

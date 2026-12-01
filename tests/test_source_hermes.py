@@ -395,6 +395,17 @@ class HermesPropertyTest(HermesCase):
         self.assertEqual(len(kinds) + 1, len(asks))
         self.assertEqual({(Responder.HUMAN, at(60))}, {(a.responder, a.answered_at) for a in asks})
 
+    @given(st.lists(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), min_size=1, max_size=3))
+    def test_a_session_of_only_notifications_records_nothing(self, kinds):
+        import tempfile
+        rows = [{"id": n + 1, "session_id": "p-1", "role": "user", "content": "[synthetic]", "timestamp": T0 + n,
+                 "message_uid": f"k{n}", "display_kind": kind} for n, kind in enumerate(kinds)]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            session = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, MESSAGE_COLUMNS + ["display_kind"],
+                                           rows))
+        self.assertEqual(((), ()), (session.events, session.turns), "so its tree is empty (docs/metrics.md)")
+
     @given(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), st.booleans())
     def test_a_kickoff_notification_is_the_assignment_only_when_the_agent_acts_on_it(self, kind, acted):
         import tempfile
