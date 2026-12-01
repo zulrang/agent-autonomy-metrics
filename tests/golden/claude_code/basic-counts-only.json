@@ -44,9 +44,11 @@
    "permission_requests": {
     "approved.automated": 1,
     "approved.human": 1,
-    "denied.human": 1
+    "denied.automated": 1,
+    "denied.human": 1,
+    "denied.unknown": 1
    },
-   "tool_calls": 5,
+   "tool_calls": 7,
    "turns": 5
   },
   "tokens": {

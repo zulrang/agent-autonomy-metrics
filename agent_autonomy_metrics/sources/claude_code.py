@@ -66,12 +66,24 @@ def input_responder(line: Dict[str, Any]) -> Responder:
     return Responder.UNKNOWN
 
 
+# `permissionDecision.source`: a settings rule, or the person at the prompt.
+_DECISION_SOURCE = {"config": Responder.AUTOMATED, "user_temporary": Responder.HUMAN,
+                    "user_permanent": Responder.HUMAN, "user_reject": Responder.HUMAN, "user_abort": Responder.HUMAN}
+# `toolDenialKind` without a `permissionDecision`. Auto mode's classifier is a model, not a person or a rule.
+_DENIAL_KIND = {"permission-rule": Responder.AUTOMATED, "user_reject": Responder.HUMAN,
+                "user_abort": Responder.HUMAN}
+
+
 def permission_responder(source: Any) -> Responder:
-    if source == "config":
-        return Responder.AUTOMATED
-    if isinstance(source, str) and source.startswith("user"):
-        return Responder.HUMAN
-    return Responder.UNKNOWN
+    return _DECISION_SOURCE.get(source, Responder.UNKNOWN) if isinstance(source, str) else Responder.UNKNOWN
+
+
+def denial_kind(line: Dict[str, Any]) -> Optional[str]:
+    """`toolDenialKind` sits on the line itself, where `toolUseResult` is often a string; a dict `toolUseResult` may carry it too."""
+    kind = line.get("toolDenialKind")
+    if kind is None and isinstance(line.get("toolUseResult"), dict):
+        kind = line["toolUseResult"].get("toolDenialKind")
+    return kind if isinstance(kind, str) and kind else None
 
 
 def permission_outcome(decision: Any) -> PermissionOutcome:
@@ -267,17 +279,15 @@ class _Transcript:
             return
         self.touch(at)
         decision = line.get("permissionDecision")
-        tool_result = line.get("toolUseResult")
-        denial = tool_result.get("toolDenialKind") if isinstance(tool_result, dict) else None
+        denial = denial_kind(line)
         tool_name = call.name if call else "unknown"
         if isinstance(decision, dict):
             self.events.append(PermissionRequest(call.at if call else at, tool_name,
                                                  permission_outcome(decision.get("decision")),
                                                  permission_responder(decision.get("source")), None))
         elif denial:
-            responder = Responder.HUMAN if "user" in str(denial).lower() else Responder.UNKNOWN
             self.events.append(PermissionRequest(call.at if call else at, tool_name, PermissionOutcome.DENIED,
-                                                 responder, None))
+                                                 _DENIAL_KIND.get(denial, Responder.UNKNOWN), None))
         if call and call.name == "Bash" and isinstance(call.tool_input, dict):
             command = str(call.tool_input.get("command", ""))
             post = gh_post_from_command(command, result_text, call.at, None)

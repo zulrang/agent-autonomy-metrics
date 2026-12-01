@@ -13,7 +13,6 @@ These are items the design has deliberately left for later. None of them is an o
 
 v1 settled the event-extraction rules next to synthetic fixtures (`docs/extraction.md`). The fixtures follow each tool's public source code or public write-ups, because no real transcript or database may be read to build them. These assumptions should be checked on a real host by its owner, and each fix should ship with an updated fixture and golden:
 
-- **Claude Code:** where `permissionDecision` sits, and the `toolDenialKind` values.
 - **T3 Code:** whether anything records who resolved a runtime request (v1 says `unknown`), the shape of `user_input` request payloads, and `run_interrupt_request` items (not read in v1).
 - **Hermes:** whether `source = 'local'` without `created_source` means a human (v1 says `unknown`), who raises interrupts, and the older rotation-compression form.
 - **Codex:** the paginated-history item fields and the injected-context rule.
@@ -23,6 +22,8 @@ v1 settled the event-extraction rules next to synthetic fixtures (`docs/extracti
 ## Checked on a real host
 
 The first real-data run (2026-12-01, one Linux host) checked these. Each fix shipped with a synthetic fixture and golden only.
+
+- **Claude Code:** `permissionDecision` does sit on the tool-result line, with `source` `config`, `user_temporary`, `user_reject` or `user_abort`. `toolDenialKind` was wrong: it sits on the line's top level (values `permission-rule`, `automode-blocked`), where `toolUseResult` is a string. The reader now looks there first. Whether an `automode-blocked` denial should be `automated` rather than `unknown` is open, like Hermes smart approval: both are a model deciding, not a rule or a person.
 
 - **Hermes:** "Hermes records no steering" was wrong. A person's steer is a `user` row with `display_kind = 'steer'`, now a human `steer`.
 - **Hermes:** "every later `user` row is a person" was wrong. Rows with `display_kind` `hidden`, `internal_notification`, `process_complete` or `async_delegation_complete` are Hermes notifications, now `automated` follow-ups. Compaction summaries also appear as content starting `[CONTEXT COMPACTION`, and are not inputs. Which of these notifications an orchestrator rather than Hermes itself raises is not known; all four map to `automated`.
