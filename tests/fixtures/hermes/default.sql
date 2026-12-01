@@ -63,6 +63,7 @@ INSERT INTO sessions (id, source, started_at, ended_at, end_reason, message_coun
 INSERT INTO sessions (id, source, started_at, ended_at, user_id) VALUES ('h-tg-1', 'telegram', 1795174700, 1795174760, 'platform-user-1');
 INSERT INTO sessions (id, source, started_at, ended_at) VALUES ('h-local-1', 'local', 1795174800, 1795174820);
 INSERT INTO sessions (id, source, started_at, ended_at, created_source, end_reason) VALUES ('h-desk-1', 'desktop', 1795176000, 1795176600, 'desktop', 'desktop_close');
+INSERT INTO sessions (id, source, started_at, ended_at, created_source, end_reason) VALUES ('h-orch-1', 'desktop', 1795177000, 1795177300, 'desktop', 'desktop_close');
 INSERT INTO sessions (id, source, started_at, ended_at, created_source) VALUES ('h-old-1', 'cli', 1793165200, 1793166200, 'cli');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (1, 'h-cli-1', 'user', 'Add a login form. Context: https://github.com/example-org/example-repo/pull/12', 1795165201, 'c1-u1');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, tool_calls) VALUES (2, 'h-cli-1', 'assistant', NULL, 1795165205, 'c1-a1', '[{"id": "call_cl1", "type": "function", "function": {"name": "clarify", "arguments": "{\"questions\": [{\"question\": \"Which framework?\", \"choices\": [\"React\", \"Vue\"]}]}"}}]');
@@ -142,3 +143,9 @@ INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, too
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (76, 'h-desk-1', 'user', 'Use the short format.', 1795176095, 'dk-76', 'steer');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, tool_call_id, tool_name) VALUES (77, 'h-desk-1', 'tool', '{"output": "notes.md", "exit_code": 0}', 1795176100, 'dk-77', 'call_d1', 'terminal');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (78, 'h-desk-1', 'assistant', 'Done.', 1795176110, 'dk-78');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (79, 'h-orch-1', 'user', '  ORCH-TEST: synthetic brief for the build task.', 1795177001, 'or-79');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (80, 'h-orch-1', 'assistant', 'Started.', 1795177010, 'or-80');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (81, 'h-orch-1', 'user', 'ORCH-TEST: synthetic relay of the next step.', 1795177020, 'or-81');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (82, 'h-orch-1', 'assistant', 'Next step done.', 1795177030, 'or-82');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (83, 'h-orch-1', 'user', 'Thanks, also run the linter.', 1795177040, 'or-83');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (84, 'h-orch-1', 'assistant', 'Linted.', 1795177050, 'or-84');

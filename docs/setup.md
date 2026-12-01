@@ -18,6 +18,19 @@ The collector, merge and reports are one stdlib-only Python package (ADR-0001, A
 
 Unknown keys are errors, except `_comment`, so a typo can't silently turn a source off.
 
+### Hermes sessions driven by another agent
+
+When an orchestrating agent writes into Hermes sessions, list the phrases its briefs and relays start with as `orchestrator_prefixes` on that `hermes` source (ADR-0043). A `user` row starting with one of them counts as the orchestrator's input, not a person's. Matching is case-sensitive and ignores leading whitespace. The list is empty by default.
+
+For example, a coordinating agent that opens each brief with "You're working on a task for" and each relay with "Luno, who coordinates this work" is configured like this:
+
+```json
+{"kind": "hermes", "label": "default", "path": "~/.hermes/state.db",
+ "orchestrator_prefixes": ["You're working on a task for", "Luno, who coordinates this work"]}
+```
+
+Pick phrases a person wouldn't type at the start of a message, because a person's message that starts with one is counted as the orchestrator's.
+
 ## Shared salt (member hosts)
 
 All non-isolated hosts share one hashing salt (ADR-0035).
