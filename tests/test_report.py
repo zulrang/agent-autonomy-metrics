@@ -17,6 +17,7 @@ from agent_autonomy_metrics.model import (
     PrRecord,
     PrState,
     RunRecord,
+    InterventionKind,
     SessionRole,
     Tokens,
     Severity,
@@ -154,6 +155,15 @@ class EmptyTreeTest(TempDirTestCase):
         self.assertEqual(self.totals(before, 10, "sessions") + 1, self.totals(after, 10, "sessions"))
         self.assertEqual(self.totals(before, 10, "end_reason.cron_suppressed") + 1,
                          self.totals(after, 10, "end_reason.cron_suppressed"))
+
+    @settings(max_examples=25)
+    @given(session_records(host_label="h"), st.sampled_from(list(InterventionKind)))
+    def test_a_tree_whose_only_activity_is_one_intervention_is_not_empty(self, template, kind):
+        from agent_autonomy_metrics.model import Intervention, PrivacyLevel, Responder
+        lone = (Intervention(template.started_at, kind, Responder.HUMAN),)
+        record = replace(self.empty_root(template), privacy_level=PrivacyLevel.METADATA, events=lone,
+                         summary=summarize(lone, ()))
+        self.assertEqual(1, self.totals(self.report_of([record]), 1, "trees"))
 
     def test_hermes_cron_shells_keep_their_end_reasons_but_are_not_trees(self):
         db = build_db(self.tmp / "default.db", (FIXTURES / "hermes" / "default.sql").read_text(encoding="utf-8"))
