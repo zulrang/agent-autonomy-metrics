@@ -24,4 +24,6 @@ v1 settled the event-extraction rules next to synthetic fixtures (`docs/extracti
 
 The first real-data run (2026-12-01, one Linux host) checked these. Each fix shipped with a synthetic fixture and golden only.
 
+- **Hermes:** "Hermes records no steering" was wrong. A person's steer is a `user` row with `display_kind = 'steer'`, now a human `steer`.
+- **Hermes:** "every later `user` row is a person" was wrong. Rows with `display_kind` `hidden`, `internal_notification`, `process_complete` or `async_delegation_complete` are Hermes notifications, now `automated` follow-ups. Compaction summaries also appear as content starting `[CONTEXT COMPACTION`, and are not inputs. Which of these notifications an orchestrator rather than Hermes itself raises is not known; all four map to `automated`.
 - **Hermes:** cron sessions that end `startup_orphan_reap` or `cron_suppressed` often have no messages and no tool calls. They are empty Session trees, so tree counts and per-tree ratios leave them out and item 10 still counts their end reasons (`docs/metrics.md`).

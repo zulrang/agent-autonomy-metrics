@@ -68,7 +68,7 @@ SESSION_COLUMNS = [
     "git_repo_root", "estimated_cost_usd", "actual_cost_usd"]
 MESSAGE_COLUMNS = [
     "id", "session_id", "role", "content", "tool_call_id", "tool_calls", "tool_name", "timestamp",
-    "display_metadata", "_compressed_summary", "active", "compacted", "message_uid"]
+    "display_metadata", "_compressed_summary", "active", "compacted", "message_uid", "display_kind"]
 
 _APPROVED_RE = re.compile(r"Command required approval \(.*?\) and was approved by the user", re.DOTALL)
 _AUTO_APPROVED_RE = re.compile(r"Command was flagged \(.*?\) and auto-approved by (.*?)\.(?:\s|$)", re.DOTALL)
@@ -76,6 +76,11 @@ _RULE_APPROVALS = ("the command_allowlist entry", "an 'always' approval", "an ap
 _DECISION_FIELDS = ("approval", "error", "message")
 INTERRUPT_MARKERS = ("[Command interrupted]",)
 INTERRUPT_PREFIXES = ("Operation interrupted:", "[Tool execution cancelled")
+# A `user` row's `display_kind`: a person steering a running agent, or Hermes's own notifications.
+STEER_DISPLAY_KIND = "steer"
+NOTIFICATION_DISPLAY_KINDS = frozenset({"hidden", "internal_notification", "process_complete",
+                                        "async_delegation_complete"})
+COMPACTION_PREFIX = "[CONTEXT COMPACTION"
 
 
 # --- surfaces and responders (ADR-0010) -------------------------------------
@@ -197,6 +202,7 @@ class Message:
     tool_calls: List[Any]
     tool_name: str
     metadata: Dict[str, Any]
+    display_kind: str
     summary: bool
 
 
@@ -232,9 +238,15 @@ def messages_of(rows: Iterable[Dict[str, Any]]) -> List[Message]:
             tool_call_id=str(row.get("tool_call_id") or ""),
             tool_calls=tool_calls if isinstance(tool_calls, list) else [],
             tool_name=str(row.get("tool_name") or ""), metadata=_as_dict(row.get("display_metadata")),
-            summary=bool(row.get("_compressed_summary"))))
+            display_kind=str(row.get("display_kind") or ""), summary=_is_compaction_summary(row)))
     out.sort(key=lambda m: (m.at, m.id))
     return out
+
+
+def _is_compaction_summary(row: Dict[str, Any]) -> bool:
+    content = row.get("content")
+    return bool(row.get("_compressed_summary")) or (
+        isinstance(content, str) and content.lstrip().startswith(COMPACTION_PREFIX))
 
 
 def _rank(row: Dict[str, Any]) -> Tuple[int, int]:
@@ -333,13 +345,23 @@ class _Fold:
             self.tool(m)
 
     def user(self, m: Message) -> None:
+        notification = m.display_kind in NOTIFICATION_DISPLAY_KINDS
         if not self.seen_assignment:
             self.seen_assignment = True
-            self.events.append(Assignment(m.at, self.responder))
+            self.events.append(Assignment(m.at, Responder.AUTOMATED if notification else self.responder))
             self.start_turn(m.at)
+            return
+        if m.display_kind == STEER_DISPLAY_KIND:
+            self.events.append(Intervention(m.at, InterventionKind.STEER, Responder.HUMAN))
+            self.touch(m.at)
             return
         self.end_turn()
         self.close_plain_ask()
+        if notification:
+            # Hermes woke the agent itself; a pending plain-text ask stays open for a person to answer.
+            self.events.append(Intervention(m.at, InterventionKind.FOLLOW_UP, Responder.AUTOMATED))
+            self.start_turn(m.at)
+            return
         kind = InterventionKind.ANSWER if self.plain_ask_pending else InterventionKind.FOLLOW_UP
         if self.plain_ask_pending:
             self._answer_last_plain_ask(m.at)

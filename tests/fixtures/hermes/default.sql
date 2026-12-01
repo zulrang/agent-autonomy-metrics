@@ -45,7 +45,8 @@ CREATE TABLE messages (
     _compressed_summary INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1,
     compacted INTEGER NOT NULL DEFAULT 0,
-    message_uid TEXT
+    message_uid TEXT,
+    display_kind TEXT
 );
 
 INSERT INTO sessions (id, source, started_at, ended_at, created_source, end_reason, cwd, git_repo_root, git_branch, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, estimated_cost_usd, actual_cost_usd, rewind_count) VALUES ('h-cli-1', 'cli', 1795165200, 1795166400, 'cli', 'cli_close', '/home/user/src/app', '/home/user/src/app', 'feat/login', 1200, 340, 5000, 200, 0.04, 0.05, 0);
@@ -61,6 +62,7 @@ INSERT INTO sessions (id, source, started_at, ended_at, end_reason, message_coun
 INSERT INTO sessions (id, source, started_at, ended_at, end_reason, message_count, tool_call_count) VALUES ('h-cron-empty-2', 'cron', 1795174500, 1795174500, 'cron_suppressed', 0, 0);
 INSERT INTO sessions (id, source, started_at, ended_at, user_id) VALUES ('h-tg-1', 'telegram', 1795174700, 1795174760, 'platform-user-1');
 INSERT INTO sessions (id, source, started_at, ended_at) VALUES ('h-local-1', 'local', 1795174800, 1795174820);
+INSERT INTO sessions (id, source, started_at, ended_at, created_source, end_reason) VALUES ('h-desk-1', 'desktop', 1795176000, 1795176600, 'desktop', 'desktop_close');
 INSERT INTO sessions (id, source, started_at, ended_at, created_source) VALUES ('h-old-1', 'cli', 1793165200, 1793166200, 'cli');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (1, 'h-cli-1', 'user', 'Add a login form. Context: https://github.com/example-org/example-repo/pull/12', 1795165201, 'c1-u1');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, tool_calls) VALUES (2, 'h-cli-1', 'assistant', NULL, 1795165205, 'c1-a1', '[{"id": "call_cl1", "type": "function", "function": {"name": "clarify", "arguments": "{\"questions\": [{\"question\": \"Which framework?\", \"choices\": [\"React\", \"Vue\"]}]}"}}]');
@@ -127,3 +129,16 @@ INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VAL
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (63, 'h-local-1', 'user', 'hello', 1795174801, 'lo-u1');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (64, 'h-local-1', 'assistant', 'Hi.', 1795174810, 'lo-a1');
 INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (65, 'h-old-1', 'user', 'an old task', 1793165700, 'old-u1');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (66, 'h-desk-1', 'user', 'Draft the release notes.', 1795176001, 'dk-66', NULL);
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (67, 'h-desk-1', 'assistant', 'Working on it.', 1795176010, 'dk-67', NULL);
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (68, 'h-desk-1', 'user', '[synthetic hidden context]', 1795176020, 'dk-68', 'hidden');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (69, 'h-desk-1', 'assistant', 'Should I include the changelog?', 1795176030, 'dk-69', NULL);
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (70, 'h-desk-1', 'user', '[synthetic internal notification]', 1795176040, 'dk-70', 'internal_notification');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (71, 'h-desk-1', 'user', '[synthetic process complete]', 1795176050, 'dk-71', 'process_complete');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (72, 'h-desk-1', 'user', '[synthetic delegation complete]', 1795176060, 'dk-72', 'async_delegation_complete');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (73, 'h-desk-1', 'user', '[CONTEXT COMPACTION] synthetic summary of earlier turns', 1795176070, 'dk-73', NULL);
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (74, 'h-desk-1', 'user', 'Yes, include it.', 1795176080, 'dk-74', NULL);
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, tool_calls) VALUES (75, 'h-desk-1', 'assistant', NULL, 1795176090, 'dk-75', '[{"id": "call_d1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"ls\"}"}}]');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, display_kind) VALUES (76, 'h-desk-1', 'user', 'Use the short format.', 1795176095, 'dk-76', 'steer');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid, tool_call_id, tool_name) VALUES (77, 'h-desk-1', 'tool', '{"output": "notes.md", "exit_code": 0}', 1795176100, 'dk-77', 'call_d1', 'terminal');
+INSERT INTO messages (id, session_id, role, content, timestamp, message_uid) VALUES (78, 'h-desk-1', 'assistant', 'Done.', 1795176110, 'dk-78');

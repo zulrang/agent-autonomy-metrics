@@ -26,6 +26,7 @@ Facts about each source's on-disk format that shape the collector. These describ
 - Session cost is a lifetime total, so cost for a given day needs either snapshot diffs or per-turn usage.
 - Messages must be deduplicated on `message_uid`, because compaction keeps inactive copies.
 - Deferred tools appear wrapped as `tool_call` in assistant tool calls. Count tool use from the `tool_name` on tool-result rows instead.
+- `messages.display_kind` marks `user` rows that are not a person's typed input: `steer` (a person steering a running agent) and Hermes notifications (`hidden`, `internal_notification`, `process_complete`, `async_delegation_complete`). Compaction summaries start `[CONTEXT COMPACTION`.
 - Approval outcomes exist only as free text inside tool results.
 - PR links appear only as URLs in message text.
 - Fully backfillable for 30 days.
