@@ -54,11 +54,12 @@ Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scri
 | `relationshipToParent: subagent` with no other evidence | Role `subagent`; with no parent thread, `unknown`. |
 | No parent and no relationship | Role `root`. Any other relationship, or a parent with no relationship and no agent start: `unknown`, parent kept. |
 | `user_message` turn item (time from its message's `created_at`, else the item's `updated_at`); falls back to `role = user` messages when a database has no such items | Inputs, in time order. The first is the Assignment. |
-| Input responder | `scheduledTaskId` → `automated`; else `createdBy` `user` → `human`, `agent` → `orchestrator`, `system` → `automated`; anything else `unknown`. |
+| Input responder | `scheduledTaskId` → `automated`; else `createdBy` `user` → `human`, `agent` → `orchestrator`, `system` → `automated`; else `creationSource` `web`, `mobile` → `human`, `mcp`, `provider` → `orchestrator`; anything else `unknown`. The item's fields win over its message's. |
 | `inputIntent` `steer` or `promoted_queued_to_steer` | A `steer`. |
 | Any other later input (`turn_start`, `queued_turn`) | An `answer` if the assistant's last message since the previous input is a plain-text Ask (the classifier), else a `follow_up`. |
 | A `user_message` with `idleCompaction`, or `createdBy: agent` with `creationSource: server` | Not an input. T3's own `/compact` housekeeping. The same rule applies when inputs are read from the messages table instead. |
 | `compaction` turn item | One more segment (ADR-0023). |
+| `run_interrupt_request` turn item (time from its payload `createdAt`, else the item's `updated_at`) | An `interrupt`. `message` starting `Stopped by user` → `human`, `Stopped by an agent` → `orchestrator`, anything else `unknown`. Other `run_interrupt_*` items repeat a request and are skipped. After a join these are the Session's interrupts, because T3 Code supplies the inputs. |
 | Last assistant message after the final input, when the classifier says it asks | An unanswered plain-text Ask. Joined to a transcript, the transcript's plain-text asks win. |
 | Runtime request `kind: user_input` | A structured Ask at `created_at`, answered at `resolved_at` when `status` is `resolved`, plus an `answer` Intervention. The hash covers `questions` (text and option labels) if the payload has them, else the sorted answer keys (the question IDs). The answer text is never read. |
 | Runtime request `kind` `command`, `file-read`, `file-change`, `permission`, `mcp-elicitation`, `dynamic_tool_call` | A permission request, `tool` = the kind. A resolved `decision` of `accept`, `acceptForSession`, `acceptAlways` → approved, `decline` → denied; `cancel`, or any request not resolved → unknown. `auth_refresh` and other kinds are skipped. |
@@ -69,7 +70,7 @@ Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scri
 | Thread `payload.branch` | The branch hash. |
 | Project `workspace_root`, else thread `payload.worktreePath` | The repository identity, via `cwd` (ADR-0029). T3 stores no git remote. Never written raw. |
 
-Unverified against a real database: that `user_input` request payloads carry `questions`; the `answers` shape; that Codex, Cursor and other drivers' `nativeId` equals their transcript's ID; whether any field says who resolved a request; whether `user_message` items appear for answers to a `user_input` request (assumed not); `run_interrupt_request` items are not read, so T3-side interrupts are not recorded yet.
+Unverified against a real database: that `user_input` request payloads carry `questions`; the `answers` shape; that Codex, Cursor and other drivers' `nativeId` equals their transcript's ID; whether `user_message` items appear for answers to a `user_input` request (assumed not). Checked on a real host: no field says who resolved a runtime request.
 
 ## Codex
 

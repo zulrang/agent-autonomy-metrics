@@ -114,6 +114,12 @@ class T3CodeExtractionTest(T3CodeCase):
                           ("10:30:00", InterventionKind.ANSWER, Responder.HUMAN),   # after the "open a PR?" ask
                           ("10:31:00", InterventionKind.FOLLOW_UP, Responder.HUMAN)], got)
 
+    def test_interrupt_requests_name_who_stopped_the_run_and_creation_source_backs_up_created_by(self):
+        got = [(e.at.strftime("%H:%M"), e.kind, e.responder) for e in of(self.s["thread-d"], Intervention)]
+        self.assertEqual([("12:10", InterventionKind.INTERRUPT, Responder.HUMAN),
+                          ("12:15", InterventionKind.INTERRUPT, Responder.ORCHESTRATOR),  # its result item is skipped
+                          ("12:20", InterventionKind.FOLLOW_UP, Responder.HUMAN)], got)  # creationSource mobile
+
     def test_plain_text_ask_is_classified_hashed_and_answered(self):
         [ask] = of(self.s["thread-a"], Ask)
         self.assertEqual((AskType.PLAIN_TEXT, 1, Responder.HUMAN, utc(2026, 11, 21, 10, 30)),
@@ -285,6 +291,31 @@ class ConversationInvariantsTest(unittest.TestCase):
     def test_input_responder_total(self, payload):
         self.assertIsInstance(t3_code.input_responder(payload), Responder)
 
+
+    @given(st.booleans(), st.sampled_from(["user", "agent", "system", "bot", None]),
+           st.sampled_from(["web", "mobile", "mcp", "provider", "server", "cli", None]))
+    def test_a_schedule_then_created_by_then_creation_source_names_the_responder(self, scheduled, by, source):
+        payload = {k: v for k, v in (("scheduledTaskId", "task-1" if scheduled else None), ("createdBy", by),
+                                     ("creationSource", source)) if v is not None}
+        created_by = {"user": Responder.HUMAN, "agent": Responder.ORCHESTRATOR, "system": Responder.AUTOMATED}
+        creation = {"web": Responder.HUMAN, "mobile": Responder.HUMAN, "mcp": Responder.ORCHESTRATOR,
+                    "provider": Responder.ORCHESTRATOR}
+        expected = (Responder.AUTOMATED if scheduled else created_by.get(by)
+                    or creation.get(source, Responder.UNKNOWN))
+        self.assertEqual(expected, t3_code.input_responder(payload))
+
+    @given(st.lists(st.tuples(st.sampled_from(["run_interrupt_request", "run_interrupt_result", "user_message"]),
+                              st.sampled_from(["Stopped by user", "Stopped by an agent: x", "Stopped", ""])
+                              .flatmap(lambda p: st.text(max_size=6).map(lambda t: p + t))), max_size=6))
+    def test_each_interrupt_request_is_one_interrupt_by_whoever_its_message_names(self, items):
+        rows = [{"type": kind, "updated_at": f"2026-11-21T12:{i:02d}:00.000Z",
+                 "payload_json": __import__("json").dumps({"message": message})}
+                for i, (kind, message) in enumerate(items)]
+        got = [e.responder for e in t3_code.interrupt_events(rows)]
+        expected = [Responder.HUMAN if m.startswith("Stopped by user") else Responder.ORCHESTRATOR
+                    if m.startswith("Stopped by an agent") else Responder.UNKNOWN
+                    for kind, m in items if kind == "run_interrupt_request"]
+        self.assertEqual(expected, got)
 
 def of_events(events, cls):
     return [e for e in events if isinstance(e, cls)]

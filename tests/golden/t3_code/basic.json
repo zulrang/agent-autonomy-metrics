@@ -287,6 +287,24 @@
     "at": "2026-11-21T12:00:00.000Z",
     "kind": "assignment",
     "responder": "human"
+   },
+   {
+    "at": "2026-11-21T12:10:00.000Z",
+    "intervention": "interrupt",
+    "kind": "intervention",
+    "responder": "human"
+   },
+   {
+    "at": "2026-11-21T12:15:00.000Z",
+    "intervention": "interrupt",
+    "kind": "intervention",
+    "responder": "orchestrator"
+   },
+   {
+    "at": "2026-11-21T12:20:00.000Z",
+    "intervention": "follow_up",
+    "kind": "intervention",
+    "responder": "human"
    }
   ],
   "gh_posts": [],
@@ -309,7 +327,11 @@
    "active_seconds": 0,
    "asks": {},
    "assignment_responder": "human",
-   "interventions": {},
+   "interventions": {
+    "follow_up.human": 1,
+    "interrupt.human": 1,
+    "interrupt.orchestrator": 1
+   },
    "permission_requests": {},
    "tool_calls": 0,
    "turns": 0

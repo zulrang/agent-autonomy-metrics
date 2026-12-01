@@ -44,6 +44,12 @@ TOOL_ITEM_TYPES = ("command_execution", "file_change", "file_search", "web_searc
 APPROVAL_KINDS = frozenset({"command", "file-read", "file-change", "permission", "mcp-elicitation",
                             "dynamic_tool_call"})
 _CREATED_BY = {"user": Responder.HUMAN, "agent": Responder.ORCHESTRATOR, "system": Responder.AUTOMATED}
+# `creationSource` when `createdBy` is missing: a person's client, or an agent's tool call.
+_CREATION_SOURCE = {"web": Responder.HUMAN, "mobile": Responder.HUMAN, "mcp": Responder.ORCHESTRATOR,
+                    "provider": Responder.ORCHESTRATOR}
+INTERRUPT_ITEM = "run_interrupt_request"
+# The start of a run_interrupt_request `message`: who stopped the run.
+_INTERRUPTED_BY = (("Stopped by user", Responder.HUMAN), ("Stopped by an agent", Responder.ORCHESTRATOR))
 
 
 def _dict(value: Any) -> Dict[str, Any]:
@@ -63,10 +69,20 @@ def _count(value: Any) -> int:
 
 
 def input_responder(payload: Dict[str, Any]) -> Responder:
-    """Who supplied a user message (ADR-0010): a schedule, else `createdBy`, else unknown."""
+    """Who supplied a user message (ADR-0010): a schedule, else `createdBy`, else `creationSource`."""
     if payload.get("scheduledTaskId"):
         return Responder.AUTOMATED
-    return _CREATED_BY.get(payload.get("createdBy"), Responder.UNKNOWN)
+    if payload.get("createdBy") in _CREATED_BY:
+        return _CREATED_BY[payload["createdBy"]]
+    return _CREATION_SOURCE.get(payload.get("creationSource"), Responder.UNKNOWN)
+
+
+def interrupter(message: Any) -> Responder:
+    if isinstance(message, str):
+        for prefix, responder in _INTERRUPTED_BY:
+            if message.startswith(prefix):
+                return responder
+    return Responder.UNKNOWN
 
 
 def permission_outcome(status: Any, decision: Any) -> PermissionOutcome:
@@ -218,6 +234,20 @@ def request_events(requests: List[Dict[str, Any]], salt: Hasher) -> List[Event]:
     return events
 
 
+def interrupt_events(items: List[Dict[str, Any]]) -> List[Event]:
+    """A `run_interrupt_request` turn item is someone stopping the run. Its result item repeats it, so
+    only requests are read."""
+    events: List[Event] = []
+    for row in items:
+        if row.get("type") != INTERRUPT_ITEM:
+            continue
+        payload = _payload(row)
+        at = to_utc(payload.get("createdAt")) or to_utc(row.get("updated_at"))
+        if at is not None:
+            events.append(Intervention(at, InterventionKind.INTERRUPT, interrupter(payload.get("message"))))
+    return events
+
+
 # --- one thread ----------------------------------------------------------
 
 
@@ -303,7 +333,8 @@ def _read_thread(conn: sqlite3.Connection, row: Dict[str, Any], workspaces: Dict
             key = str(item["provider_turn_id"])
             tool_counts[key] = tool_counts.get(key, 0) + 1
     turns, tokens = _turns(turn_rows, tool_counts)
-    events = conversation_events(inputs, said, ctx.salt) + request_events(requests, ctx.salt)
+    events = sorted(conversation_events(inputs, said, ctx.salt) + request_events(requests, ctx.salt)
+                    + interrupt_events(items), key=lambda e: e.at)
 
     created = _when(row, "created_at", payload, "createdAt")
     times = [t for t in [created, _when(row, "updated_at", payload, "updatedAt"),
