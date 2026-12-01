@@ -458,6 +458,26 @@ class HermesPropertyTest(HermesCase):
                     for t in texts]
         self.assertEqual(expected, [e.responder for e in inputs])
 
+    @given(st.booleans(), st.booleans())
+    def test_the_orchestrator_prefix_also_names_who_steered_and_who_answered_an_ask(self, prefixed, steer):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind"]
+        reply = dict(BASE_MESSAGES[2], content=("ORCH-TEST: " if prefixed else "") + "Yes",
+                     display_kind="steer" if steer else None)
+        rows = [BASE_MESSAGES[0], BASE_MESSAGES[1], reply]
+        with tempfile.TemporaryDirectory() as tmp:
+            db = make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, rows)
+            config = self.make_config(sources=[{"kind": "hermes", "label": "default", "path": str(db),
+                                                "orchestrator_prefixes": [ORCH_PREFIX]}])
+            ctx = CollectContext(SINCE, NOW, FIXED_SALT, config.host_label, config.sqlite)
+            [session] = hermes.read(config.sources[0], ctx).sessions
+        who = Responder.ORCHESTRATOR if prefixed else Responder.HUMAN
+        [later] = [e for e in session.events if isinstance(e, Intervention)]
+        self.assertEqual((InterventionKind.STEER if steer else InterventionKind.ANSWER, who), (later.kind, later.responder))
+        if not steer:
+            [ask] = [e for e in session.events if isinstance(e, Ask)]
+            self.assertEqual((who, at(20)), (ask.responder, ask.answered_at))
+
     @given(st.floats(min_value=1.7952e9, max_value=1.7960e9, allow_nan=False))
     def test_epoch_float_timestamps_normalize_to_utc(self, seconds):
         import tempfile
