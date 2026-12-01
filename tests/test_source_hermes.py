@@ -345,7 +345,7 @@ class HermesPropertyTest(HermesCase):
             self.assertEqual(base.events, dup.events)
             self.assertEqual(base.turns, dup.turns)
 
-    @given(st.lists(st.tuples(st.integers(2, 30), st.sampled_from(
+    @given(st.lists(st.tuples(st.integers(0, 30), st.sampled_from(
         sorted(hermes.NOTIFICATION_DISPLAY_KINDS) + ["compaction", "steer"])), max_size=6))
     def test_hermes_own_rows_never_add_or_change_a_persons_input(self, inserted):
         import tempfile
@@ -353,7 +353,8 @@ class HermesPropertyTest(HermesCase):
         extra = []
         for n, (offset, kind) in enumerate(inserted):
             row = {"id": 200 + n, "session_id": "p-1", "role": "user", "content": "[synthetic]",
-                   "timestamp": T0 + offset, "message_uid": f"x{n}", "active": 1, "compacted": 0}
+                   "timestamp": T0 + (max(offset, 1) if kind == "steer" else offset), "message_uid": f"x{n}",
+                   "active": 1, "compacted": 0}
             if kind == "compaction":
                 row.update(content="[CONTEXT COMPACTION] synthetic", _compressed_summary=n % 2)
             else:
@@ -372,7 +373,27 @@ class HermesPropertyTest(HermesCase):
         self.assertEqual(sum(k == "steer" for _, k in inserted), len(steers))
         self.assertTrue(all(e.responder is Responder.HUMAN for e in steers))
         notified = [e for e in got.events if isinstance(e, Intervention) and e.responder is Responder.AUTOMATED]
-        self.assertEqual(sum(k in hermes.NOTIFICATION_DISPLAY_KINDS for _, k in inserted), len(notified))
+        self.assertEqual(sum(k in hermes.NOTIFICATION_DISPLAY_KINDS and o >= 1 for o, k in inserted), len(notified),
+                         "a notification ahead of the first prompt (at T0 + 1) is not an input at all")
+
+    @given(st.lists(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), min_size=1, max_size=4))
+    def test_a_persons_answer_answers_every_ask_the_agent_made_while_hermes_woke_it(self, kinds):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind"]
+        rows = [dict(BASE_MESSAGES[0]), dict(BASE_MESSAGES[1])]  # the task, then "Should I continue?"
+        for n, kind in enumerate(kinds):
+            rows.append({"id": 10 + 2 * n, "session_id": "p-1", "role": "user", "content": "[synthetic]",
+                         "timestamp": T0 + 6 + 2 * n, "message_uid": f"n{n}", "display_kind": kind})
+            rows.append({"id": 11 + 2 * n, "session_id": "p-1", "role": "assistant",
+                         "content": f"Should I continue with step {n}?", "timestamp": T0 + 7 + 2 * n,
+                         "message_uid": f"q{n}"})
+        rows.append(dict(BASE_MESSAGES[2], timestamp=T0 + 60))  # the person's "Yes"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            session = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, rows))
+        asks = [e for e in session.events if isinstance(e, Ask)]
+        self.assertEqual(len(kinds) + 1, len(asks))
+        self.assertEqual({(Responder.HUMAN, at(60))}, {(a.responder, a.answered_at) for a in asks})
 
     @given(st.floats(min_value=1.7952e9, max_value=1.7960e9, allow_nan=False))
     def test_epoch_float_timestamps_normalize_to_utc(self, seconds):

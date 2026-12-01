@@ -284,7 +284,7 @@ class _Fold:
     turn_tools: int = 0
     last_text: Optional[str] = None
     last_text_at: Optional[datetime] = None
-    plain_ask_pending: bool = False
+    pending_plain_asks: List[int] = field(default_factory=list)  # indices into `events`
     seen_assignment: bool = False
     pending: Dict[str, _Call] = field(default_factory=dict)
     open_asks: Dict[str, Tuple[datetime, str]] = field(default_factory=dict)
@@ -312,19 +312,19 @@ class _Fold:
             return
         ask = plain_text_ask(self.last_text)
         if ask is not None:
+            self.pending_plain_asks.append(len(self.events))
             self.events.append(Ask(self.last_text_at, AskType.PLAIN_TEXT, self.salt.hash_text(ask.text),
                                    len(normalize_text(ask.text)), PLAIN_TEXT_ASK_VERSION, Responder.UNKNOWN, None))
-            self.plain_ask_pending = True
         self.last_text = None
 
-    def _answer_last_plain_ask(self, at: datetime) -> None:
-        self.plain_ask_pending = False
-        for i in range(len(self.events) - 1, -1, -1):
+    def _answer_plain_asks(self, at: datetime) -> None:
+        """An input answers every plain-text ask still waiting for one. Several wait when Hermes's own
+        notifications woke the agent in between, and it asked again."""
+        for i in self.pending_plain_asks:
             event = self.events[i]
-            if isinstance(event, Ask) and event.ask_type is AskType.PLAIN_TEXT and event.answered_at is None:
-                self.events[i] = Ask(event.at, event.ask_type, event.text_hash, event.length,
-                                     event.classifier_version, self.responder, at)
-                return
+            self.events[i] = Ask(event.at, event.ask_type, event.text_hash, event.length,
+                                 event.classifier_version, self.responder, at)
+        self.pending_plain_asks.clear()
 
     # -- messages ----------------------------------------------------------------
 
@@ -346,9 +346,11 @@ class _Fold:
 
     def user(self, m: Message) -> None:
         notification = m.display_kind in NOTIFICATION_DISPLAY_KINDS
+        if notification and not self.seen_assignment:
+            return  # Hermes's own context ahead of the first prompt is not the Assignment
         if not self.seen_assignment:
             self.seen_assignment = True
-            self.events.append(Assignment(m.at, Responder.AUTOMATED if notification else self.responder))
+            self.events.append(Assignment(m.at, self.responder))
             self.start_turn(m.at)
             return
         if m.display_kind == STEER_DISPLAY_KIND:
@@ -362,9 +364,8 @@ class _Fold:
             self.events.append(Intervention(m.at, InterventionKind.FOLLOW_UP, Responder.AUTOMATED))
             self.start_turn(m.at)
             return
-        kind = InterventionKind.ANSWER if self.plain_ask_pending else InterventionKind.FOLLOW_UP
-        if self.plain_ask_pending:
-            self._answer_last_plain_ask(m.at)
+        kind = InterventionKind.ANSWER if self.pending_plain_asks else InterventionKind.FOLLOW_UP
+        self._answer_plain_asks(m.at)
         self.events.append(Intervention(m.at, kind, self.responder))
         self.start_turn(m.at)
 
