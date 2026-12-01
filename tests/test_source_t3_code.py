@@ -274,10 +274,15 @@ def conversations(draw):
 
 
 class ConversationInvariantsTest(unittest.TestCase):
-    @given(conversations())
-    def test_one_assignment_one_intervention_per_later_input_and_answers_follow_asks(self, case):
+    @given(conversations(), st.lists(st.integers(0, 10_000), max_size=3))
+    def test_one_assignment_one_intervention_per_later_input_and_answers_follow_asks(self, case, stops):
         inputs, said = case
-        events = t3_code.conversation_events(inputs, said, FIXED_SALT)
+        interrupts = [utc(2026, 11, 5) + timedelta(seconds=n) for n in stops]  # the same base as conversations()
+        events = t3_code.conversation_events(inputs, said, interrupts, FIXED_SALT)
+        for answer in (e for e in of_events(events, Intervention) if e.kind is InterventionKind.ANSWER):
+            [ask] = [a for a in of_events(events, Ask) if a.answered_at == answer.at]
+            self.assertFalse(any(ask.at <= t <= answer.at for t in interrupts),
+                             "an input after an interrupt never answers the ask before it")
         self.assertEqual(1, len(of_events(events, Assignment)))
         self.assertEqual(len(inputs) - 1, len(of_events(events, Intervention)))
         answers = [e for e in of_events(events, Intervention) if e.kind is InterventionKind.ANSWER]

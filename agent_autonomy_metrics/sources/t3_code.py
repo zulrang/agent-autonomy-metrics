@@ -181,11 +181,14 @@ def _plain_ask(said: _Said, salt: Hasher, responder: Responder, answered_at: Opt
                PLAIN_TEXT_ASK_VERSION, responder, answered_at)
 
 
-def conversation_events(inputs: List[_Input], said: List[_Said], salt: Hasher) -> List[Event]:
+def conversation_events(inputs: List[_Input], said: List[_Said], interrupts: List[datetime],
+                        salt: Hasher) -> List[Event]:
     """Assignment, interventions and plain-text asks from the thread's user and assistant messages.
 
     The first input is the Assignment. A `steer` is a steer. Any other later input answers the
-    assistant's last message since the previous input when that message asks, else follows up.
+    assistant's last message since the previous input when that message asks, else follows up. An
+    interrupt after that message means the run was stopped instead: the ask stays unanswered and the
+    input follows up, as in `sessions._answered_by_next_input`.
     """
     events: List[Event] = []
     previous: Optional[datetime] = None
@@ -196,10 +199,14 @@ def conversation_events(inputs: List[_Input], said: List[_Said], salt: Hasher) -
             events.append(Intervention(item.at, InterventionKind.STEER, item.responder))
         else:
             last = next((s for s in reversed(said) if previous < s.at < item.at), None)  # type: ignore[operator]
-            ask = _plain_ask(last, salt, item.responder, item.at) if last else None
+            stopped = last is not None and any(last.at <= t <= item.at for t in interrupts)
+            ask = None
+            if last is not None:
+                ask = (_plain_ask(last, salt, Responder.UNKNOWN, None) if stopped
+                       else _plain_ask(last, salt, item.responder, item.at))
             if ask is not None:
                 events.append(ask)
-            kind = InterventionKind.ANSWER if ask is not None else InterventionKind.FOLLOW_UP
+            kind = InterventionKind.ANSWER if ask is not None and not stopped else InterventionKind.FOLLOW_UP
             events.append(Intervention(item.at, kind, item.responder))
         previous = item.at
     if previous is not None and said and said[-1].at > previous:
@@ -333,8 +340,9 @@ def _read_thread(conn: sqlite3.Connection, row: Dict[str, Any], workspaces: Dict
             key = str(item["provider_turn_id"])
             tool_counts[key] = tool_counts.get(key, 0) + 1
     turns, tokens = _turns(turn_rows, tool_counts)
-    events = sorted(conversation_events(inputs, said, ctx.salt) + request_events(requests, ctx.salt)
-                    + interrupt_events(items), key=lambda e: e.at)
+    interrupts = interrupt_events(items)
+    events = sorted(conversation_events(inputs, said, [e.at for e in interrupts], ctx.salt)
+                    + request_events(requests, ctx.salt) + interrupts, key=lambda e: e.at)
 
     created = _when(row, "created_at", payload, "createdAt")
     times = [t for t in [created, _when(row, "updated_at", payload, "updatedAt"),
