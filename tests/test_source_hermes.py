@@ -63,7 +63,7 @@ class HermesGoldenTest(HermesCase):
         db = self.fixture_db("default")
         records = {r.native_id: r for r in source_golden(self, hermes.read, self.source(db), "hermes/default.json")}
         self.assertEqual({"h-cli-1", "h-sub-1", "h-cli-2", "h-odd-1", "h-compact-1", "h-rot-1", "h-rot-sub",
-                          "h-cron-1", "h-tg-1", "h-local-1"}, set(records),
+                          "h-cron-1", "h-cron-empty-1", "h-cron-empty-2", "h-tg-1", "h-local-1"}, set(records),
                          "h-old-1 is outside the window and h-rot-2 is folded into h-rot-1")
         self.assertEqual({"default"}, {r.source_label for r in records.values()})
 

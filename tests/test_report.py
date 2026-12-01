@@ -1,9 +1,13 @@
+from dataclasses import replace
 from datetime import date, datetime, timezone
+
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from agent_autonomy_metrics.batch import batch_files, write_batch
 from agent_autonomy_metrics.collect import CollectContext, to_record
 from agent_autonomy_metrics.explain import explain
-from agent_autonomy_metrics.merge import merge
+from agent_autonomy_metrics.merge import Snapshot, build_database, merge
 from agent_autonomy_metrics.metrics import build_report, load_store
 from agent_autonomy_metrics.model import (
     Comment,
@@ -13,6 +17,8 @@ from agent_autonomy_metrics.model import (
     PrRecord,
     PrState,
     RunRecord,
+    SessionRole,
+    Tokens,
     Severity,
     SourceKind,
     SourceRun,
@@ -20,8 +26,11 @@ from agent_autonomy_metrics.model import (
     utc,
 )
 from agent_autonomy_metrics.report import metrics_csv, render_html, table_csv, text_summary, write_report
-from agent_autonomy_metrics.sources import claude_code
+from agent_autonomy_metrics.sessions import summarize
+from agent_autonomy_metrics.sources import claude_code, hermes
 from tests.helpers import FIXED_SALT, FIXTURES, TempDirTestCase, assert_golden
+from tests.strategies import session_records
+from tests.test_source_hermes import build_db
 
 NOW = datetime(2026, 11, 29, 4, tzinfo=timezone.utc)
 BASIC = FIXTURES / "claude_code" / "basic" / "projects"
@@ -111,3 +120,54 @@ class ExplainTest(TempDirTestCase):
         explain(config, "0" * 16, {SourceKind.CLAUDE_CODE: lambda source, ctx: seen.append(ctx.sqlite) or
                                    claude_code.read(source, ctx)}, log=lambda m: None)
         self.assertFalse(seen[0].copy_fallback)
+
+
+class EmptyTreeTest(TempDirTestCase):
+    """A Session tree in which nothing was recorded counts only toward item 10 (docs/metrics.md)."""
+
+    def report_of(self, records):
+        db = self.tmp / f"merged-{len(list(self.tmp.glob('merged-*')))}.sqlite"
+        build_database(Snapshot(tuple(records), (), ()), db)
+        return build_report(load_store(db), self.make_config(isolated=True), date(2027, 3, 1), 500)
+
+    @staticmethod
+    def totals(report, item, measure):
+        return sum(r.value or 0.0 for r in report.rows
+                   if r.item == item and r.dimension == "all" and r.measure == measure)
+
+    @staticmethod
+    def empty_root(template):
+        return replace(template, native_id="empty_shell", role=SessionRole.ROOT, parent=None, continues=None,
+                       provider_ref=None, events=(), turns=(), summary=summarize((), ()), cost_usd=None,
+                       tokens=Tokens(0, 0, 0, 0), end_reason="cron_suppressed")
+
+    @settings(max_examples=25)
+    @given(st.lists(session_records(host_label="h"), min_size=1, max_size=4, unique_by=lambda r: r.native_id))
+    def test_an_empty_tree_changes_item_10_only(self, records):
+        before = self.report_of(records)
+        after = self.report_of([*records, self.empty_root(records[0])])
+        for item, measure in ((1, "trees"), (4, "trees"), (9, "trees"), (9, "cost_usd.total"),
+                              (9, "tokens.total")):
+            self.assertEqual(self.totals(before, item, measure), self.totals(after, item, measure),
+                             f"item {item} {measure}")
+        self.assertEqual(self.totals(before, 5, "trees"), self.totals(after, 5, "trees"))
+        self.assertEqual(self.totals(before, 10, "sessions") + 1, self.totals(after, 10, "sessions"))
+        self.assertEqual(self.totals(before, 10, "end_reason.cron_suppressed") + 1,
+                         self.totals(after, 10, "end_reason.cron_suppressed"))
+
+    def test_hermes_cron_shells_keep_their_end_reasons_but_are_not_trees(self):
+        db = build_db(self.tmp / "default.db", (FIXTURES / "hermes" / "default.sql").read_text(encoding="utf-8"))
+        config = self.make_config(isolated=True, sources=[{"kind": "hermes", "label": "default", "path": str(db)}])
+        ctx = CollectContext(utc(2026, 11, 1), NOW, FIXED_SALT, "workstation-a", config.sqlite)
+        records = [to_record(s, source_label="default", config=config, salt=FIXED_SALT, collected_at=NOW)
+                   for s in hermes.read(config.sources[0], ctx).sessions]
+        merged = self.tmp / "merged.sqlite"
+        build_database(Snapshot(tuple(records), (), ()), merged)
+        store = load_store(merged)
+        empty = {t.key for t in store.trees.values() if t.empty}
+        self.assertEqual({"workstation-a/hermes/default/h-cron-empty-1", "workstation-a/hermes/default/h-cron-empty-2"},
+                         empty)
+        report = build_report(store, config, date(2026, 11, 29), 30)
+        self.assertEqual(len(store.trees) - 2, self.totals(report, 1, "trees"))
+        self.assertEqual(1, self.totals(report, 10, "end_reason.startup_orphan_reap"))
+        self.assertEqual(1, self.totals(report, 10, "end_reason.cron_suppressed"))

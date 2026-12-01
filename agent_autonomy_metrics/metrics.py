@@ -37,6 +37,7 @@ class Tree:
     repository: str
     started_at: datetime
     assignment_responder: Optional[str]
+    empty: bool  # no Session in it recorded an input, an event, a turn or a tool call (docs/metrics.md)
 
     def group(self, dimension: str) -> str:
         return {"all": "all", "host": self.host, "source": self.source, "repository": self.repository}[dimension]
@@ -132,11 +133,15 @@ def load_store(db_path: Path) -> Store:
         q = lambda sql: db.execute(sql).fetchall()
         sessions = {r[0]: r for r in q(
             "SELECT session_key, tree_key, host_label, source, repository, started_at, assignment_responder, "
-            "salt_epoch, errors, end_reason, cost_usd, input_tokens + output_tokens FROM sessions")}
+            "salt_epoch, errors, end_reason, cost_usd, input_tokens + output_tokens, turns, tool_calls "
+            "FROM sessions")}
+        counted = {r[0] for r in q("SELECT DISTINCT session_key FROM session_counts")}
+        busy_trees = {r[1] for k, r in sessions.items() if r[6] is not None or r[12] or r[13] or k in counted}
         trees = {}
         for key, tree_key, host, source, repo, started, assignment, *_ in sessions.values():
             if key == tree_key:
-                trees[key] = Tree(key, host, source, repo or "unknown", parse_time(started), assignment)
+                trees[key] = Tree(key, host, source, repo or "unknown", parse_time(started), assignment,
+                                  empty=key not in busy_trees)
         tree_of = {k: r[1] for k, r in sessions.items()}
         return Store(
             trees=trees,
@@ -214,7 +219,9 @@ def _emit(item: int, buckets: Dict[Tuple[date, str, str], Dict[str, Optional[flo
 
 
 def _by_tree_week(store: Store, window: Window) -> Dict[str, Tuple[Tree, date]]:
-    return {k: (t, week_of(t.started_at.date())) for k, t in store.trees.items() if window.contains(t.started_at)}
+    """The window's Session trees that did something; empty trees count only toward item 10."""
+    return {k: (t, week_of(t.started_at.date())) for k, t in store.trees.items()
+            if not t.empty and window.contains(t.started_at)}
 
 
 def _grouped(items: Iterable[Tuple[Tree, date, T]]) -> Dict[Tuple[date, str, str], List[T]]:

@@ -146,7 +146,7 @@ Window: a Session is kept when its `started_at`, its `ended_at` or any of its me
 
 | Evidence | Becomes |
 | --- | --- |
-| One `sessions` row | One Session. `id` is its native ID. |
+| One `sessions` row | One Session. `id` is its native ID. A row with no messages is still a Session, and its `end_reason` is kept; the report treats its tree as empty (`docs/metrics.md`). |
 | `parent_session_id` set and `source = 'subagent'` | Role `delegate`, parent = the parent's ID in the same profile (ADR-0023). Its Assignment is `orchestrator`. |
 | `parent_session_id` set, not `subagent`, sharing a cli/tui/desktop/acp or chat-platform value (in `created_source` or `source`) with the parent | Role `root` with `continues` pointing at the parent (ADR-0032). |
 | `parent_session_id` set, anything else | Role `unknown`, parent kept. |

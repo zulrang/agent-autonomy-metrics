@@ -19,3 +19,9 @@ v1 settled the event-extraction rules next to synthetic fixtures (`docs/extracti
 - **Codex:** the paginated-history item fields and the injected-context rule.
 - **Cursor:** the whole format (see above). It has no per-line timestamps, so its active agent time is 0.
 - **GitHub:** the GraphQL response shapes. A PR's nested lists are read up to 100 items each, and a note goes to the log when one is cut short.
+
+## Checked on a real host
+
+The first real-data run (2026-12-01, one Linux host) checked these. Each fix shipped with a synthetic fixture and golden only.
+
+- **Hermes:** cron sessions that end `startup_orphan_reap` or `cron_suppressed` often have no messages and no tool calls. They are empty Session trees, so tree counts and per-tree ratios leave them out and item 10 still counts their end reasons (`docs/metrics.md`).

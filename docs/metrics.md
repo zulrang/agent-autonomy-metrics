@@ -17,6 +17,8 @@ Every item is computed over a window (default 30 days, ending today in UTC), buc
 | 9 | Cost and tokens per Session tree | tree start (ADR-0026) | total and per-tree cost and tokens |
 | 10 | Errors and end reasons | Session start | `sessions`, `errors`, `end_reason.<value>` |
 
+An empty Session tree (no Session in it recorded an input, an event, a turn or a tool call) is left out of every tree count and per-tree ratio: items 1, 4, 5 and 9. Its Sessions still count in item 10, so their end reasons stay visible. Hermes leaves such sessions behind for cron jobs, ending `startup_orphan_reap` or `cron_suppressed`.
+
 Medians are the usual median. p90 is the nearest-rank 90th percentile, so it is always an observed value.
 
 ## Autonomous runs and human latency (ADR-0024)
