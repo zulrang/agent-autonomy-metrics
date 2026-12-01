@@ -308,13 +308,16 @@ class ConversationInvariantsTest(unittest.TestCase):
                               st.sampled_from(["Stopped by user", "Stopped by an agent: x", "Stopped", ""])
                               .flatmap(lambda p: st.text(max_size=6).map(lambda t: p + t))), max_size=6))
     def test_each_interrupt_request_is_one_interrupt_by_whoever_its_message_names(self, items):
+        # Odd items carry their own `createdAt`, half an hour after the row's `updated_at`; it wins.
         rows = [{"type": kind, "updated_at": f"2026-11-21T12:{i:02d}:00.000Z",
-                 "payload_json": __import__("json").dumps({"message": message})}
+                 "payload_json": __import__("json").dumps(
+                     {"message": message, **({"createdAt": f"2026-11-21T12:{i + 30:02d}:00.000Z"} if i % 2 else {})})}
                 for i, (kind, message) in enumerate(items)]
-        got = [e.responder for e in t3_code.interrupt_events(rows)]
-        expected = [Responder.HUMAN if m.startswith("Stopped by user") else Responder.ORCHESTRATOR
-                    if m.startswith("Stopped by an agent") else Responder.UNKNOWN
-                    for kind, m in items if kind == "run_interrupt_request"]
+        got = [(e.at.minute, e.responder) for e in t3_code.interrupt_events(rows)]
+        expected = [(i + 30 if i % 2 else i,
+                     Responder.HUMAN if m.startswith("Stopped by user") else Responder.ORCHESTRATOR
+                     if m.startswith("Stopped by an agent") else Responder.UNKNOWN)
+                    for i, (kind, m) in enumerate(items) if kind == "run_interrupt_request"]
         self.assertEqual(expected, got)
 
 def of_events(events, cls):
