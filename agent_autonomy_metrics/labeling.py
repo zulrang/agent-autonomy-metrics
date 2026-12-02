@@ -57,7 +57,6 @@ class LabelRun:
     cache_read_tokens: int = 0
     uncached_tokens: int = 0
     cost_usd: float = 0.0
-    stopped_early: Optional[str] = None
 
     def lines(self) -> List[str]:
         out = [f"trees due: {self.due}",
@@ -68,9 +67,11 @@ class LabelRun:
                f"input tokens: {self.cache_read_tokens} from cache, {self.uncached_tokens} not",
                f"reported cost: ${self.cost_usd:.4f}"]
         out += [f"skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
-        if self.stopped_early:
-            out.append(f"stopped early: {self.stopped_early}")
         return out
+
+    @property
+    def failed(self) -> bool:
+        return bool(self.harness_errors or any(why.endswith("not runnable") for why in self.skipped))
 
     def count(self, reply_tokens: Tuple[Optional[int], ...], cost: Optional[float]) -> None:
         fresh, read, write = reply_tokens
@@ -104,6 +105,7 @@ def run_labeling(config: Config, db_path: Path, targets: Mapping[SourceKind, Tar
                        set(labeling.exclude_source_labels), labeled_at(store, LABELER_VERSION), window)
     run = LabelRun(due=len(stops))
     asked = 0
+    missing: Dict[str, str] = {}  # harness -> why it can't run; its trees are skipped for the rest of the run
     for stop in stops:
         if asked >= labeling.max_trees_per_run:
             run.skipped["over max_trees_per_run"] += 1
@@ -126,13 +128,18 @@ def run_labeling(config: Config, db_path: Path, targets: Mapping[SourceKind, Tar
             run.skipped["session directory gone"] += 1
             continue
         labeler = LABELERS[kind.value]
+        if labeler.harness in missing:
+            run.skipped[f"{labeler.command} not runnable"] += 1
+            continue
         asked += 1
         try:
             reply = ask(labeler, labeler.resume_argv(target, resume_prompt()), target.cwd, runner,
                         labeling.timeout_seconds)
         except HarnessMissing as exc:
-            run.stopped_early = str(exc)
-            break
+            missing[labeler.harness] = str(exc)
+            log(str(exc))
+            run.skipped[f"{labeler.command} not runnable"] += 1
+            continue
         except LabelerError as exc:
             log(f"{source.display}: {exc}")
             run.harness_errors += 1
@@ -143,7 +150,7 @@ def run_labeling(config: Config, db_path: Path, targets: Mapping[SourceKind, Tar
         run.labeled[reason] += 1
         run.count((reply.input_tokens, reply.cache_read_tokens, reply.cache_write_tokens), reply.cost_usd)
         save_label(store, StopLabel(stop.tree_key, LABELER_VERSION, reason, labeler.harness,
-                                    reply.model or target.model, now, reply.input_tokens, reply.cache_read_tokens,
+                                    target.model or reply.model, now, reply.input_tokens, reply.cache_read_tokens,
                                     reply.cache_write_tokens, reply.output_tokens, reply.cost_usd))
     refresh_merged(db_path, store)
     return run

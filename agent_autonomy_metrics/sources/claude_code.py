@@ -423,7 +423,8 @@ def _transcript_path(root: Path, native_id: str) -> Optional[Path]:
 
 
 def resume_target(source: SourceConfig, native_id: str) -> Optional[ResumeTarget]:
-    """The session's ID, latest working directory and latest model, for `claude --resume --fork-session`."""
+    """The session's ID, first working directory and latest model, for `claude --resume --fork-session`.
+    Claude Code files a session under the directory it started in; later lines follow `cd`."""
     root = source.path
     if root is None or not root.is_dir():
         return None
@@ -434,7 +435,7 @@ def resume_target(source: SourceConfig, native_id: str) -> Optional[ResumeTarget
     for _, line in read_json_lines(path):
         if line.get("isSidechain"):
             continue
-        cwd = _text(line.get("cwd")) or cwd
+        cwd = cwd or _text(line.get("cwd"))
         message = line.get("message")
         if line.get("type") == "assistant" and isinstance(message, dict):
             named = _text(message.get("model"))

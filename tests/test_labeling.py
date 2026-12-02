@@ -77,30 +77,36 @@ TARGET = ResumeTarget("0190aaaa-0000-7000-8000-0000000000aa", Path("/home/user/s
 class LabelerCommandLineTest(unittest.TestCase):
     """The flags were checked against the installed CLIs (ADR-0045). These pin the ones the design rests on."""
 
-    def test_claude_code_forks_without_saving_and_keeps_the_sessions_model(self):
+    def test_claude_code_forks_without_saving_or_tools_and_keeps_the_sessions_model(self):
         argv = ClaudeCodeLabeler().resume_argv(TARGET, resume_prompt())
-        for flag in ("-p", "--fork-session", "--no-session-persistence"):
+        for flag in ("-p", "--fork-session", "--no-session-persistence", "--strict-mcp-config",
+                     f"--resume={TARGET.session_id}", "--model=claude-test-model", '{"disableAllHooks": true}'):
             self.assertIn(flag, argv)
-        self.assertEqual(TARGET.session_id, argv[argv.index("--resume") + 1])
-        self.assertEqual("claude-test-model", argv[argv.index("--model") + 1])
-        self.assertIn('{"disableAllHooks": true}', argv)
+        self.assertEqual("", argv[argv.index("--tools") + 1], "a measurement must not act")
         self.assertEqual(["--", resume_prompt()], argv[-2:])
 
-    def test_codex_forks_ephemerally_read_only(self):
+    def test_codex_forks_ephemerally_read_only_without_user_config(self):
         argv = CodexLabeler().resume_argv(TARGET, resume_prompt())
         self.assertEqual(["codex", "exec", "fork"], argv[:3])
-        for flag in ("--ephemeral", "--json", 'sandbox_mode="read-only"', 'approval_policy="never"'):
+        for flag in ("--ephemeral", "--json", "--ignore-user-config", 'sandbox_mode="read-only"',
+                     'approval_policy="never"', "--model=claude-test-model"):
             self.assertIn(flag, argv)
         self.assertEqual(["--", TARGET.session_id, resume_prompt()], argv[-3:])
 
-    def test_an_unknown_model_is_left_to_the_harness(self):
-        target = ResumeTarget("s", Path("."), None)
-        self.assertNotIn("--model", ClaudeCodeLabeler().resume_argv(target, "p"))
-        self.assertNotIn("-m", CodexLabeler().resume_argv(target, "p"))
+    @given(st.text(min_size=1, max_size=20), st.none() | st.text(min_size=1, max_size=20))
+    def test_ids_and_models_are_bound_to_their_flag_and_never_read_as_options(self, session_id, model):
+        target = ResumeTarget(session_id, Path("."), model)
+        claude = ClaudeCodeLabeler().resume_argv(target, "p")
+        codex = CodexLabeler().resume_argv(target, "p")
+        self.assertIn(f"--resume={session_id}", claude)
+        self.assertEqual(session_id, codex[codex.index("--") + 1], "after `--`, so a leading - is not a flag")
+        for argv in (claude, codex):
+            self.assertEqual(model is not None, f"--model={model}" in argv)
+            self.assertNotIn(session_id, argv[:argv.index("--")])
 
     def test_eval_runs_are_fresh_unsaved_and_tool_free(self):
         argv = ClaudeCodeLabeler().fresh_argv("sonnet", "p")
-        self.assertNotIn("--resume", argv)
+        self.assertFalse(any(a.startswith("--resume") for a in argv))
         self.assertEqual("", argv[argv.index("--tools") + 1])
         self.assertIn("--no-session-persistence", argv)
         self.assertIn("--ephemeral", CodexLabeler().fresh_argv(None, "p"))
@@ -133,6 +139,18 @@ class LabelerOutputTest(unittest.TestCase):
     def test_a_missing_cli_is_harness_missing(self):
         with self.assertRaises(HarnessMissing):
             subprocess_runner(["aam-no-such-harness-cli"], Path("."), 5)
+
+    def test_a_cli_that_cannot_start_is_an_error_naming_only_the_type(self):
+        import sys
+        with self.assertRaises(LabelerError) as caught:
+            subprocess_runner([sys.executable], Path(__file__).parent / "no-such-dir-SENTINEL", 5)
+        self.assertNotIn("SENTINEL", str(caught.exception))
+
+    @given(st.sampled_from(["Infinity", "-Infinity", "NaN", "1e400"]))
+    def test_non_finite_usage_is_no_count_not_a_crash(self, value):
+        stdout = '{"result": "done", "usage": {"input_tokens": %s}, "total_cost_usd": %s}' % (value, value)
+        reply = ClaudeCodeLabeler().parse(stdout)
+        self.assertEqual((None, None), (reply.input_tokens, reply.cost_usd))
 
 
 def _labels(db):
@@ -180,10 +198,10 @@ class LabelCommandTest(TempDirTestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_label_collects_then_forks_only_due_sessions_and_stores_only_labels(self):
-        harness = FakeHarness(lambda argv: "blocked_on_human" if "s-ask" in argv else "done")
+        harness = FakeHarness(lambda argv: "blocked_on_human" if "--resume=s-ask" in argv else "done")
         status, out, _ = self.run_cli(harness, "label", "--max-age", "1h", "--min-idle", "10m")
         self.assertEqual(0, status, out)
-        resumed = sorted(c["argv"][c["argv"].index("--resume") + 1] for c in harness.calls)
+        resumed = sorted(a[len("--resume="):] for c in harness.calls for a in c["argv"] if a.startswith("--resume="))
         self.assertEqual(["s-ask", "s-done"], resumed, "not s-busy (too recent), s-old (too old) or s-home")
         self.assertTrue(all(c["cwd"] == self.work and "--fork-session" in c["argv"] for c in harness.calls))
         self.assertTrue(all(is_labeler_prompt(c["argv"][-1]) for c in harness.calls))
@@ -215,12 +233,16 @@ class LabelCommandTest(TempDirTestCase):
         self.assertNotIn("SENTINEL-OUTPUT-3e1", out + err)
         self.assertEqual([], _labels(self.tmp / "state" / "merged.sqlite"))
 
-    def test_a_missing_harness_stops_the_run(self):
+    def test_a_missing_harness_skips_only_its_own_trees(self):
+        calls = []
+
         def missing(argv, cwd, timeout):
+            calls.append(argv)
             raise HarnessMissing("claude is not on PATH")
         status, out, _ = self.run_cli(missing, "label", "--max-age", "1h")
         self.assertEqual(1, status)
-        self.assertIn("stopped early: claude is not on PATH", out)
+        self.assertEqual(1, len(calls), "tried once, then its trees are skipped for the rest of the run")
+        self.assertIn("skipped, claude not runnable: 2", out)
 
     def test_label_refuses_when_off(self):
         status, _, err = self.run_cli(FakeHarness(), "label", enabled=False)
@@ -236,7 +258,7 @@ class EvalTest(unittest.TestCase):
         self.assertEqual({r: (2, 2) for r in StopReason}, result.per_class)
         self.assertEqual((0, 0), (result.invalid_replies, result.harness_errors))
         self.assertIn("overall                14/14  100%", "\n".join(result.lines()))
-        self.assertTrue(all("--resume" not in c["argv"] for c in harness.calls))
+        self.assertFalse(any(a.startswith("--resume") for c in harness.calls for a in c["argv"]))
 
     def test_label_eval_through_the_cli_counts_invalid_replies_as_other(self):
         harness = FakeHarness(lambda argv: "nonsense")
@@ -295,6 +317,10 @@ class ResumeTargetTest(TempDirTestCase):
                          codex.resume_target(config.sources[0], root))
         write_claude_session(self.tmp / "p", "s-1", datetime(2026, 11, 20, tzinfo=timezone.utc), ["hi"],
                              cwd="/home/user/src/app", model="claude-test-model")
+        transcript = self.tmp / "p" / "-home-user-src-app" / "s-1.jsonl"
+        later = dict(json.loads(transcript.read_text(encoding="utf-8").splitlines()[-1]), cwd="/home/user/src/app/sub")
+        with transcript.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(later) + "\n")  # the session `cd`-ed; Claude Code still files it under its start
         self.assertEqual(ResumeTarget("s-1", Path("/home/user/src/app"), "claude-test-model"),
                          claude_code.resume_target(config.sources[1], "s-1"))
         self.assertIsNone(claude_code.resume_target(config.sources[1], "nope"))

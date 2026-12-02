@@ -170,7 +170,7 @@ def cmd_label(config: Config, args: argparse.Namespace) -> int:
     run = run_labeling(config, db, TARGETS, RUNNER, now, window_for(now, min_idle, max_age), stderr_log)
     for line in run.lines():
         print(line)
-    return max(status, 1 if run.stopped_early or run.harness_errors else 0)
+    return max(status, 1 if run.failed else 0)
 
 
 def cmd_label_eval(config: Config, args: argparse.Namespace) -> int:
