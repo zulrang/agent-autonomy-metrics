@@ -33,27 +33,62 @@ Pick phrases a person wouldn't type at the start of a message, because a person'
 
 ### Stop-reason labels (central host, optional)
 
-The `labeling` block turns on `label` (ADR-0045). It is off by default and only the central host may enable it. Session text goes only to a model served on this machine; the endpoint must be `localhost` or a loopback address, and the tool ignores proxy settings and refuses redirects.
+The `labeling` block turns on `label` (ADR-0045). It is off by default, and only the central host may enable it.
+
+`label` asks the harness that ran each recently stopped session (Claude Code or Codex) to fork that session, unsaved, and say in one word why it stopped. aam sends a fixed question and never reads or sends the session's text. The conversation goes only to the provider that already handled it, under the same account. Only the label and the token counts are stored.
 
 ```json
 "labeling": {
   "enabled": true,
-  "endpoint": "http://127.0.0.1:11434/v1",
-  "model": "qwen3:4b",
+  "sources": {"claude_code": true, "codex": true},
+  "min_idle_minutes": 10,
+  "max_age_minutes": 55,
   "exclude_source_labels": ["household"],
-  "max_trees_per_run": 25,
+  "max_trees_per_run": 10,
   "timeout_seconds": 300
 }
 ```
 
-- `endpoint`: the base URL of an OpenAI-compatible server (Ollama: `http://127.0.0.1:11434/v1`; llama.cpp server: `http://127.0.0.1:8080/v1`). `label` posts to `<endpoint>/chat/completions`.
-- `model`: the model name the server knows. Default `qwen3:4b`.
-- `exclude_source_labels`: source labels (the `label` of a `sources` entry) whose Session trees are never read or labeled.
-- `max_trees_per_run`: model calls per `label` run. Default 25. `timeout_seconds`: per call, default 300.
+- `sources`: which harnesses may be asked. Both default to on once `enabled` is set. T3 Code sessions are labeled through the Claude Code or Codex session underneath them. Hermes can't fork a session without saving a visible one, so it has no flag.
+- `min_idle_minutes`, `max_age_minutes`: a tree is labeled when its last activity is at least `min_idle_minutes` and at most `max_age_minutes` old. `label --min-idle 5m --max-age 1h` overrides both.
+- `exclude_source_labels`: source labels (the `label` of a `sources` entry) whose Session trees are never asked about.
+- `max_trees_per_run`: harness calls per run. `timeout_seconds`: per call.
 
-Run `label-eval` first and read its per-class accuracy. Labels are stored in `<state_dir>/labels.sqlite`; delete that file to relabel everything, for example after changing the model.
+Each harness must be installed, logged in and on the `PATH` of whatever runs `label`. The fork runs in the session's working directory; a tree whose directory is gone (a deleted worktree, say) is skipped.
 
-## Shared salt (member hosts)
+**The prompt cache.** Asking soon after the last turn lets the provider serve the session's history from its prompt cache. Anthropic's cache lasts 5 minutes by default, or 1 hour when enabled. In Claude Code, `ENABLE_PROMPT_CACHING_1H=1` turns on 1 hour and `FORCE_PROMPT_CACHING_5M=1` forces 5 minutes. A hit also needs the same tools and system prompt as the session, which a CLI fork of a T3-driven session doesn't have, so treat hits as a bonus. `label` prints how many input tokens came from cache. A short `min_idle_minutes` catches a 5-minute cache, but it can label a stop while the person is still typing. A stop that the person then continues is labeled again at its next stop.
+
+Run `label-eval --harness claude_code --model <model>` (or `--harness codex`) first and read its per-class accuracy. It sends only the 14 synthetic cases. Claude Code leaves an empty `~/.claude/projects/<temp dir>/memory/` folder behind for each eval run; it holds no transcript, and the collector ignores it.
+
+**Triggering it.** The tool installs no schedule (ADR-0034). Two ways to run it:
+
+A timer every 15 minutes (a systemd user unit; adjust the paths):
+
+```ini
+# ~/.config/systemd/user/aam-label.service
+[Unit]
+Description=agent-autonomy-metrics stop-reason labels
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/agent-autonomy-metrics/app/aam.py label
+
+# ~/.config/systemd/user/aam-label.timer
+[Timer]
+OnCalendar=*:0/15
+Persistent=false
+[Install]
+WantedBy=timers.target
+```
+
+Or a Claude Code `Stop` hook that queues one delayed run after each turn. The fixed unit name means only one run waits at a time, and the `AAM_LABELER` check keeps labeler runs from triggering more:
+
+```json
+{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "[ -z \"$AAM_LABELER\" ] && systemd-run --user --on-active=6min --unit=aam-label-once python3 ~/agent-autonomy-metrics/app/aam.py label --min-idle 5m --max-age 30m >/dev/null 2>&1 || true"}]}]}}
+```
+
+Labels are stored in `<state_dir>/labels.sqlite`. Delete that file to relabel everything.
+
+## Shared salt (member hosts)## Shared salt (member hosts)
 
 All non-isolated hosts share one hashing salt (ADR-0035).
 
@@ -78,8 +113,8 @@ All commands take `--config PATH`.
 | `explain <hash>` | Prints the ask text behind a hash from the report. It reads only this host's own sources with this host's salt, and prints to the terminal only (ADR-0028). |
 | `status` | Shows the host kind, the salt, and whether the central pull is keeping up. Exits non-zero if the salt is missing or the pull is stale. |
 | `print-schedule` | Prints the daily schedule snippet for this host. |
-| `label` | Central host only, after `merge`, and only when `labeling.enabled` is set. Labels why human-assigned Session trees stopped, with a model on this machine, and stores only the labels (ADR-0045). Prints counts only. Not part of `run-daily`; schedule it yourself after the daily run if you want it daily. |
-| `label-eval` | Scores the configured model on the synthetic stop-reason set and prints accuracy per class. Sends only the synthetic cases. `--cases PATH` picks another set. |
+| `label` | Central host only, when `labeling.enabled` is set. Runs `collect` and `merge`, then asks each recently stopped session's own harness, in an unsaved fork, why it stopped, and stores only the label (ADR-0045). `--min-idle`, `--max-age` and `--no-collect` adjust it. Prints counts only. Not part of `run-daily`; see the trigger examples above. |
+| `label-eval` | Scores a harness and model (`--harness claude_code` or `codex`, `--model`) on the synthetic stop-reason set and prints accuracy per class. Sends only the synthetic cases. `--cases PATH` picks another set. |
 | `run-daily` | What the schedule runs: `collect` on a member host, `collect`, `merge` and `report` on an isolated host, and `collect`, `pull`, `merge` and `report` on the central host. |
 
 ## Codex

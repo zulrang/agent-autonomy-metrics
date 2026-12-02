@@ -1,82 +1,82 @@
-"""`label` and `label-eval`: stop-reason labels from a model on this machine (ADR-0045).
+"""`label` and `label-eval`: stop-reason labels from each session's own harness (ADR-0045).
 
-`label` runs on the central host after `merge`. For each eligible tree it
-re-reads the stop's text from this host's own source stores, asks the local
-model, and stores only the label. Text, prompts and replies stay in memory:
-they are never written to a batch, a log, the report or any file, and the
-terminal only gets counts.
+`label` runs on the central host. For each tree whose last activity falls in
+the labeling window, it asks the harness that ran the stop's session to fork
+that session and answer one fixed question, then stores the label and the
+token counts. aam never reads or sends session text: the harness already
+holds the conversation and sends it only to the provider that handled it.
+The reply is parsed in memory and dropped; the terminal gets counts only.
 
-`label-eval` runs a fixed synthetic set against the configured model and
+`label-eval` runs a fixed synthetic set through a chosen harness CLI and
 prints accuracy per class, so a model can be retested on the same tasks.
 """
 from __future__ import annotations
 
 import json
 import sqlite3
+import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .config import Config, SourceConfig, SqliteOptions
-from .label_store import LABELS_DB, StopLabel, copy_labels, labeled_trees, save_label
-from .local_model import ModelError, ModelUnavailable
+from .config import Config, SourceConfig
+from .label_store import LABELS_DB, StopLabel, copy_labels, labeled_at, save_label
+from .labelers import LABELERS, HarnessMissing, Labeler, LabelerError, ResumeTarget, Runner, ask
 from .model import SourceKind, parse_time
 from .sources.common import readonly_uri
 from .stop_reasons import (
     LABELER_VERSION,
     SessionRow,
     Speaker,
-    StopContext,
     StopReason,
     TreeStop,
     Utterance,
+    Window,
+    eval_prompt,
     parse_reply,
-    prompt_messages,
-    stop_context,
+    resume_prompt,
     tree_stops,
 )
 
-# A tree whose last Session ended this recently may still be running, so its stop is not final yet.
-SETTLE = timedelta(hours=12)
-
-ConversationReader = Callable[[SourceConfig, str, SqliteOptions], Optional[List[Utterance]]]
-Complete = Callable[[List[Dict[str, str]]], str]
+TargetReader = Callable[[SourceConfig, str], Optional[ResumeTarget]]
 
 
 def labels_path(config: Config) -> Path:
     return config.state_dir / LABELS_DB
 
 
-def ask_model(complete: Complete, context: StopContext) -> Tuple[StopReason, bool]:
-    """The model's label, and whether its reply was valid. An invalid reply is `other`."""
-    reason = parse_reply(complete(prompt_messages(context)))
-    return (reason, True) if reason is not None else (StopReason.OTHER, False)
-
-
-# --- label ---------------------------------------------------------------------------
-
-
 @dataclass
 class LabelRun:
-    eligible: int = 0
+    due: int = 0
     labeled: Counter = field(default_factory=Counter)
     invalid_replies: int = 0
     skipped: Counter = field(default_factory=Counter)
-    model_errors: int = 0
+    harness_errors: int = 0
+    cache_read_tokens: int = 0
+    uncached_tokens: int = 0
+    cost_usd: float = 0.0
     stopped_early: Optional[str] = None
 
     def lines(self) -> List[str]:
-        out = [f"eligible trees: {self.eligible}",
+        out = [f"trees due: {self.due}",
                f"labeled: {sum(self.labeled.values())}" + "".join(
                    f", {r.value} {self.labeled[r]}" for r in StopReason if self.labeled[r]),
-               f"invalid model replies (stored as other): {self.invalid_replies}",
-               f"model errors (left unlabeled): {self.model_errors}"]
+               f"invalid replies (stored as other): {self.invalid_replies}",
+               f"harness errors (left unlabeled): {self.harness_errors}",
+               f"input tokens: {self.cache_read_tokens} from cache, {self.uncached_tokens} not",
+               f"reported cost: ${self.cost_usd:.4f}"]
         out += [f"skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
         if self.stopped_early:
             out.append(f"stopped early: {self.stopped_early}")
         return out
+
+    def count(self, reply_tokens: Tuple[Optional[int], ...], cost: Optional[float]) -> None:
+        fresh, read, write = reply_tokens
+        self.cache_read_tokens += read or 0
+        self.uncached_tokens += (fresh or 0) + (write or 0)
+        self.cost_usd += cost or 0.0
 
 
 def session_rows(db_path: Path) -> List[SessionRow]:
@@ -95,51 +95,62 @@ def _local_source(config: Config, stop: TreeStop) -> Optional[SourceConfig]:
                  if s.kind.value == stop.source and s.label == stop.source_label), None)
 
 
-def run_labeling(config: Config, db_path: Path, readers: Mapping[SourceKind, ConversationReader],
-                 complete: Complete, now: datetime, log: Callable[[str], None]) -> LabelRun:
-    """Label up to `max_trees_per_run` eligible trees, newest stop first, then refresh the merged store's copy."""
+def run_labeling(config: Config, db_path: Path, targets: Mapping[SourceKind, TargetReader], runner: Runner,
+                 now: datetime, window: Window, log: Callable[[str], None]) -> LabelRun:
+    """Label up to `max_trees_per_run` due trees, newest stop first, then refresh the merged store's copy."""
     store = labels_path(config)
     labeling = config.labeling
-    stops = tree_stops(session_rows(db_path), config.host_label, set(labeling.exclude_source_labels),
-                       labeled_trees(store, LABELER_VERSION), now - SETTLE)
-    run = LabelRun(eligible=len(stops))
-    # No copy fallback: a copy of a conversation database would put its text on disk (ADR-0028).
-    sqlite = SqliteOptions(copy_fallback=False, allow_immutable=config.sqlite.allow_immutable)
-    attempted = 0
+    stops = tree_stops(session_rows(db_path), config.host_label, {k.value for k in labeling.sources},
+                       set(labeling.exclude_source_labels), labeled_at(store, LABELER_VERSION), window)
+    run = LabelRun(due=len(stops))
+    asked = 0
     for stop in stops:
-        if attempted >= labeling.max_trees_per_run:
+        if asked >= labeling.max_trees_per_run:
             run.skipped["over max_trees_per_run"] += 1
             continue
-        source = _local_source(config, stop)
-        reader = readers.get(SourceKind(stop.source))
-        if source is None or reader is None:
-            run.skipped["no text reader for its source" if reader is None else "source not enabled here"] += 1
+        kind = SourceKind(stop.source)
+        source, read_target = _local_source(config, stop), targets.get(kind)
+        if source is None or read_target is None:
+            run.skipped["source not enabled here"] += 1
             continue
         try:
-            utterances = reader(source, stop.native_id, sqlite)
+            target = read_target(source, stop.native_id)
         except Exception as exc:  # noqa: BLE001 - one unreadable store must not stop the run
             log(f"{source.display}: could not read ({type(exc).__name__})")
             run.skipped["source unreadable"] += 1
             continue
-        context = stop_context(utterances or [])
-        if context is None:
-            run.skipped["no agent text found" if utterances is not None else "session not found"] += 1
+        if target is None:
+            run.skipped["session not found"] += 1
             continue
-        attempted += 1
+        if not target.cwd.is_dir():
+            run.skipped["session directory gone"] += 1
+            continue
+        labeler = LABELERS[kind.value]
+        asked += 1
         try:
-            reason, valid = ask_model(complete, context)
-        except ModelUnavailable as exc:
-            run.stopped_early = f"model endpoint unavailable ({exc})"
+            reply = ask(labeler, labeler.resume_argv(target, resume_prompt()), target.cwd, runner,
+                        labeling.timeout_seconds)
+        except HarnessMissing as exc:
+            run.stopped_early = str(exc)
             break
-        except ModelError as exc:
-            log(f"model error ({exc})")
-            run.model_errors += 1
+        except LabelerError as exc:
+            log(f"{source.display}: {exc}")
+            run.harness_errors += 1
             continue
-        run.invalid_replies += not valid
+        reason = parse_reply(reply.text)
+        run.invalid_replies += reason is None
+        reason = reason or StopReason.OTHER
         run.labeled[reason] += 1
-        save_label(store, StopLabel(stop.tree_key, LABELER_VERSION, reason, labeling.model, now))
+        run.count((reply.input_tokens, reply.cache_read_tokens, reply.cache_write_tokens), reply.cost_usd)
+        save_label(store, StopLabel(stop.tree_key, LABELER_VERSION, reason, labeler.harness,
+                                    reply.model or target.model, now, reply.input_tokens, reply.cache_read_tokens,
+                                    reply.cache_write_tokens, reply.output_tokens, reply.cost_usd))
     refresh_merged(db_path, store)
     return run
+
+
+def window_for(now: datetime, min_idle_minutes: int, max_age_minutes: int) -> Window:
+    return Window(now - timedelta(minutes=max_age_minutes), now - timedelta(minutes=min_idle_minutes))
 
 
 def refresh_merged(db_path: Path, store: Path) -> None:
@@ -161,18 +172,17 @@ EVAL_SET = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "stop
 class EvalCase:
     case_id: str
     expected: StopReason
-    context: StopContext
+    utterances: Tuple[Utterance, ...]
 
 
 def load_eval_set(path: Path) -> List[EvalCase]:
     data = json.loads(path.read_text(encoding="utf-8"))
     cases = []
     for raw in data["cases"]:
-        utterances = [Utterance(Speaker(u["speaker"]), u["text"]) for u in raw["utterances"]]
-        context = stop_context(utterances)
-        if context is None:
+        utterances = tuple(Utterance(Speaker(u["speaker"]), u["text"]) for u in raw["utterances"])
+        if not any(u.speaker is Speaker.AGENT for u in utterances):
             raise ValueError(f"eval case {raw['id']}: no agent message")
-        cases.append(EvalCase(raw["id"], StopReason(raw["expected"]), context))
+        cases.append(EvalCase(raw["id"], StopReason(raw["expected"]), utterances))
     return cases
 
 
@@ -180,7 +190,7 @@ def load_eval_set(path: Path) -> List[EvalCase]:
 class EvalResult:
     per_class: Dict[StopReason, Tuple[int, int]]  # expected class -> (correct, cases)
     invalid_replies: int
-    model_errors: int
+    harness_errors: int
 
     def lines(self) -> List[str]:
         out = []
@@ -189,21 +199,29 @@ class EvalResult:
         total = sum(n for _, n in self.per_class.values())
         right = sum(c for c, _ in self.per_class.values())
         out.append(f"{'overall':<22} {right}/{total}  {right / total:.0%}" if total else "no cases")
-        out.append(f"invalid replies: {self.invalid_replies}, model errors: {self.model_errors}")
+        out.append(f"invalid replies: {self.invalid_replies}, harness errors: {self.harness_errors}")
         return out
 
 
-def run_eval(cases: Sequence[EvalCase], complete: Complete) -> EvalResult:
+def run_eval(cases: Sequence[EvalCase], labeler: Labeler, model: Optional[str], runner: Runner,
+             timeout: int) -> EvalResult:
+    """Each case runs in a fresh, unsaved harness session in an empty temporary directory, so no project
+    context, memory or rules file reaches the model. Only the synthetic case text is sent."""
     tally: Dict[StopReason, List[int]] = {}
     invalid = errors = 0
-    for case in cases:
-        counts = tally.setdefault(case.expected, [0, 0])
-        counts[1] += 1
-        try:
-            reason, valid = ask_model(complete, case.context)
-        except ModelError:
-            errors += 1
-            continue
-        invalid += not valid
-        counts[0] += reason is case.expected
+    with tempfile.TemporaryDirectory(prefix="aam-label-eval-") as scratch:
+        for case in cases:
+            counts = tally.setdefault(case.expected, [0, 0])
+            counts[1] += 1
+            try:
+                reply = ask(labeler, labeler.fresh_argv(model, eval_prompt(case.utterances)), Path(scratch), runner,
+                            timeout)
+            except HarnessMissing:
+                raise
+            except LabelerError:
+                errors += 1
+                continue
+            reason = parse_reply(reply.text)
+            invalid += reason is None
+            counts[0] += (reason or StopReason.OTHER) is case.expected
     return EvalResult({r: (c, n) for r, (c, n) in tally.items()}, invalid, errors)

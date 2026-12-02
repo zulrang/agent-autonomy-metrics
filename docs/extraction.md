@@ -181,14 +181,17 @@ Window: a Session is kept when its `started_at`, its `ended_at` or any of its me
 
 Not verified against real Hermes data (public source only): that `source = 'local'` with no `created_source` never carries a person, so it maps to `unknown`; that a rotation child starts with its own zero counters, so summing cost and tokens along the chain does not double count; that a deferred call's tool-result row keeps `tool_name = 'tool_call'` or the inner name (both are handled); the wording of `outcome` values for `clarify`; and the end of a delegate's `user` message being the orchestrator's task. Rotation children are recognized by `end_reason = 'compression'` and source equality, since the current Hermes compresses in place.
 
-## Text for stop-reason labels (ADR-0045)
+## Stop-reason labeler sessions (ADR-0045)
 
-`label` is the one command besides `explain` that reads text, and it keeps it in memory. Each reader returns the Session's messages in order as agent or user-side text. Code: `conversation()` in each source module.
+`label` forks a session in its own harness without saving the fork, so a labeler run normally leaves no transcript. In case a harness saves one anyway, every labeler prompt starts with `[aam-stop-label]`, and both collectors drop the whole file:
 
-| Source | Finds the Session by | Agent text | User-side text |
-| --- | --- | --- | --- |
-| Claude Code | `<native_id>.jsonl` under the projects directory, not under `subagents/` | the `text` blocks of each assistant message, streamed parts with one `message.id` joined | each prompt's text, including interrupt markers and task notifications; tool results, `isMeta`, compaction summaries and sidechain lines are left out |
-| Codex | the rollout whose file name holds the native ID | `agent_message` events, completed `agentMessage` items and assistant response items; a repeat of one of the previous two agent messages is dropped | user inputs from the same record type the collector counts, injected context left out |
-| Hermes | the `sessions` row and its rotation chain (ADR-0023) | `assistant` rows with content | `user` rows, except Hermes notifications (`display_kind` `hidden`, `internal_notification`, `process_complete`, `async_delegation_complete`) and compaction summaries |
+| Source | A labeler fork is a file where |
+| --- | --- |
+| Claude Code | any prompt line's text starts with the marker (tool results are not prompts). |
+| Codex | any `user_message` event or user `message` response item starts with the marker. |
 
-T3 Code threads without a provider transcript and Cursor have no text reader yet; their trees are skipped.
+A fork copies its parent's history, so dropping the file loses nothing: the parent is still read from its own file.
+
+To fork a session, `label` reads only its ID, its working directory and its model (`resume_target()` in each source module):
+- **Claude Code:** the transcript's last `cwd`, and the last assistant `message.model` other than `<synthetic>`.
+- **Codex:** `cwd` and `model` from `session_meta` and `turn_context`. Codex's public source writes `model` in `turn_context`; no fixture holds it yet, so without it the harness default is used.

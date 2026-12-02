@@ -13,7 +13,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..classify import PLAIN_TEXT_ASK_VERSION, plain_text_ask
 from ..collect import CollectContext, CollectedSession, SourceResult
-from ..config import SourceConfig, SqliteOptions
+from ..config import SourceConfig
 from ..model import (
     Ask,
     AskType,
@@ -32,7 +32,8 @@ from ..model import (
     Turn,
 )
 from ..privacy import Hasher, normalize_text
-from ..stop_reasons import Speaker, Utterance
+from ..labelers import ResumeTarget
+from ..stop_reasons import is_labeler_prompt
 from .common import (
     commit_shas_from,
     gh_post_from_command,
@@ -370,6 +371,8 @@ def read_transcript(path: Path, salt: Hasher) -> Optional[CollectedSession]:
                 t.tool_result(line, block, at)
             continue
         text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
+        if is_labeler_prompt(text):
+            return None  # a fork `label` ran and Claude Code saved anyway (ADR-0045): not work, not a Session
         t.pr_refs.extend(pr_refs_in(text))
         t.prompt(at, input_responder(line), text)
     if t.first_at is None or t.last_at is None:
@@ -415,35 +418,25 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
     return SourceResult(sessions=tuple(sessions))
 
 
-def conversation(source: SourceConfig, native_id: str, sqlite: SqliteOptions) -> Optional[List[Utterance]]:
-    """The text of a top-level Session, in memory only, for stop-reason labeling (ADR-0045).
-    Agent text is each assistant message's text blocks; user text is each prompt, tool results left out."""
+def _transcript_path(root: Path, native_id: str) -> Optional[Path]:
+    return next((p for p in root.rglob(glob_escape(native_id) + ".jsonl") if "subagents" not in p.parts), None)
+
+
+def resume_target(source: SourceConfig, native_id: str) -> Optional[ResumeTarget]:
+    """The session's ID, latest working directory and latest model, for `claude --resume --fork-session`."""
     root = source.path
     if root is None or not root.is_dir():
         return None
-    path = next((p for p in root.rglob(glob_escape(native_id) + ".jsonl") if "subagents" not in p.parts), None)
+    path = _transcript_path(root, native_id)
     if path is None:
         return None
-    out: List[Utterance] = []
-    last_message_id = None
-    for number, line in read_json_lines(path):
-        kind = line.get("type")
-        if kind not in ("user", "assistant") or line.get("isSidechain") or line.get("isMeta") \
-                or line.get("isCompactSummary"):
+    cwd, model = None, None
+    for _, line in read_json_lines(path):
+        if line.get("isSidechain"):
             continue
+        cwd = _text(line.get("cwd")) or cwd
         message = line.get("message")
-        blocks = _content_blocks(message)
-        if kind == "assistant":
-            text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text").strip()
-            message_id = (message.get("id") if isinstance(message, dict) else None) or f"line-{number}"
-            if text and message_id == last_message_id and out and out[-1].speaker is Speaker.AGENT:
-                out[-1] = Utterance(Speaker.AGENT, out[-1].text + "\n" + text)
-            elif text:
-                out.append(Utterance(Speaker.AGENT, text))
-            last_message_id = message_id
-        elif not any(b.get("type") == "tool_result" for b in blocks):
-            text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text").strip()
-            if text:
-                out.append(Utterance(Speaker.USER, text))
-            last_message_id = None
-    return out
+        if line.get("type") == "assistant" and isinstance(message, dict):
+            named = _text(message.get("model"))
+            model = named if named and not named.startswith("<") else model  # `<synthetic>` is no model
+    return ResumeTarget(native_id, Path(cwd), model) if cwd else None

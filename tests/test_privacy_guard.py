@@ -128,27 +128,36 @@ class GuardCatchesPersonalDataTest(unittest.TestCase):
 
 
 class LabelingKeepsTextOutTest(unittest.TestCase):
-    """Stop-reason labeling (ADR-0045) reads session text and sends it to a model on this machine.
-    Run it end to end and prove that no text, prompt or reply reaches a batch, either store, the report,
-    or the terminal: only the label does."""
+    """Stop-reason labeling (ADR-0045) asks each session's own harness, in an unsaved fork, why it stopped.
+    Run it end to end with a fake harness and prove that aam never sends session text anywhere, that no
+    text or reply reaches a batch, either store, the report or the terminal, and that a labeler fork a
+    harness saved anyway never becomes a Session."""
 
-    def test_no_session_text_or_model_output_is_written_anywhere(self):
+    def test_no_session_text_is_sent_or_written_and_labeler_forks_never_count(self):
         import contextlib
         import io
         import json
+        import sqlite3
         import tempfile
         from datetime import datetime, timedelta, timezone
+        from unittest import mock
 
         from agent_autonomy_metrics import cli
-        from tests.fake_model import FakeModelServer, write_claude_session
+        from agent_autonomy_metrics.stop_reasons import resume_prompt
+        from tests.fake_harness import FakeHarness, write_claude_session
 
         agent, user, reply = "AGENT-SENTINEL-71f3", "USER-SENTINEL-c2a9", "REPLY-SENTINEL-5be0"
-        start = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(days=2)
-        with tempfile.TemporaryDirectory() as name, \
-                FakeModelServer(lambda m: f"<think>{reply}</think>blocked_on_human") as server:
+        start = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=30)
+        harness = FakeHarness(lambda argv: f"<think>{reply}</think>blocked_on_human")
+        with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
-            write_claude_session(tmp / "src", "s-1", start, [f"Waiting on {agent}. Should I go on?", f"{user} yes"])
-            write_claude_session(tmp / "src", "s-2", start, [f"Stopped. {agent} done."])
+            (tmp / "work").mkdir()
+            write_claude_session(tmp / "src", "s-1", start, [f"Waiting on {agent}. Should I go on?", f"{user} yes"],
+                                 cwd=tmp / "work")
+            write_claude_session(tmp / "src", "s-2", start, [f"Stopped. {agent} done."], cwd=tmp / "work")
+            # A fork the harness saved despite --no-session-persistence: the parent's history, then aam's prompt.
+            write_claude_session(tmp / "src", "s-fork", start, [f"Stopped. {agent} done.", resume_prompt(),
+                                                                "blocked_on_human"], cwd=tmp / "work")
             config = tmp / "config.json"
             config.write_text(json.dumps({
                 "config_version": 1, "host_label": "central-a", "isolated": False,
@@ -156,14 +165,22 @@ class LabelingKeepsTextOutTest(unittest.TestCase):
                 "sources": [{"kind": "claude_code", "path": str(tmp / "src")}],
                 "pull": [{"host_label": "workstation-a", "ssh_target": "workstation-a.example",
                           "remote_destination_dir": "~/out", "expected_sources": ["claude_code"]}],
-                "labeling": {"enabled": True, "endpoint": server.base_url}}), encoding="utf-8")
+                "labeling": {"enabled": True, "min_idle_minutes": 5}}), encoding="utf-8")
             terminal = io.StringIO()
-            with contextlib.redirect_stdout(terminal), contextlib.redirect_stderr(terminal):
-                for command in ("collect", "merge", "label", "report"):
+            with contextlib.redirect_stdout(terminal), contextlib.redirect_stderr(terminal), \
+                    mock.patch.object(cli, "RUNNER", harness):
+                for command in ("label", "report"):
                     self.assertEqual(0, cli.main(["--config", str(config), command]), terminal.getvalue())
-            prompts = json.dumps([r["body"] for r in server.requests])
-            self.assertIn(agent, prompts, "the text was read and sent, so its absence below means something")
-            self.assertIn(user, prompts)
+            self.assertEqual(2, len(harness.calls), "both real sessions were asked; the saved fork was not")
+            sent = json.dumps([c["argv"] for c in harness.calls])
+            for sentinel in (agent, user):
+                self.assertNotIn(sentinel, sent, "aam sends a fixed prompt; the harness already has the session")
+            db = sqlite3.connect(str(tmp / "state" / "merged.sqlite"))
+            try:
+                natives = sorted(r[0] for r in db.execute("SELECT native_id FROM sessions"))
+            finally:
+                db.close()
+            self.assertEqual(["s-1", "s-2"], natives, "a labeler fork is never a Session, so never in a metric")
             written = sorted(p for d in (tmp / "out", tmp / "state") for p in d.rglob("*") if p.is_file())
             names = {p.relative_to(tmp).as_posix() for p in written}
             self.assertTrue({"state/merged.sqlite", "state/labels.sqlite", "state/report/report.html"} <= names)
@@ -171,8 +188,8 @@ class LabelingKeepsTextOutTest(unittest.TestCase):
             for path in written:
                 data = path.read_bytes()
                 for sentinel in (agent, user, reply):
-                    self.assertNotIn(sentinel.encode("utf-8"), data, f"{sentinel} in {path.relative_to(tmp)}")
-                    self.assertNotIn(sentinel.encode("utf-16-le"), data, f"{sentinel} in {path.relative_to(tmp)}")
+                    for encoding in ("utf-8", "utf-16-le"):
+                        self.assertNotIn(sentinel.encode(encoding), data, f"{sentinel} in {path.relative_to(tmp)}")
             for sentinel in (agent, user, reply):
                 self.assertNotIn(sentinel, terminal.getvalue())
             self.assertIn("Why Session trees stop", (tmp / "state" / "report" / "report.html").read_text("utf-8"))

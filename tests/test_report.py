@@ -203,8 +203,8 @@ class StopReasonReportTest(TempDirTestCase):
             for key, reason in zip(trees, reasons):
                 if reason is not None:
                     chosen[key] = reason
-                    save_label(labels, StopLabel(key, LABELER_VERSION, reason, "test-model", NOW))
-            save_label(labels, StopLabel(trees[0], LABELER_VERSION + 1, StopReason.OTHER, "test-model", NOW))
+                    save_label(labels, StopLabel(key, LABELER_VERSION, reason, "claude_code", "test-model", NOW))
+            save_label(labels, StopLabel(trees[0], LABELER_VERSION + 1, StopReason.OTHER, "claude_code", "test-model", NOW))
             merge(config.destination_dir, db, labels)
             report = build_report(load_store(db), config, date(2026, 11, 29), 30)
             rows = [r for r in report.rows if r.item == 11]

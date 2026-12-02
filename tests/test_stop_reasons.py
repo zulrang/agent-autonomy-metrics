@@ -6,16 +6,16 @@ from hypothesis import strategies as st
 
 from agent_autonomy_metrics.labeling import EVAL_SET, load_eval_set
 from agent_autonomy_metrics.stop_reasons import (
-    AGENT_CHARS,
-    AGENT_MESSAGES,
+    LABELER_MARKER,
     SessionRow,
     Speaker,
-    StopContext,
     StopReason,
     Utterance,
+    Window,
+    eval_prompt,
+    is_labeler_prompt,
     parse_reply,
-    prompt_messages,
-    stop_context,
+    resume_prompt,
     tree_stops,
 )
 
@@ -45,49 +45,35 @@ class ParseReplyTest(unittest.TestCase):
             self.assertIsNone(parse_reply(reply), reply)
 
 
-class StopContextTest(unittest.TestCase):
-    @given(UTTERANCES)
-    def test_the_stop_is_the_last_agent_message_with_text(self, utterances):
-        context = stop_context(utterances)
-        spoken = [u for u in utterances if u.text.strip()]
-        agent = [i for i, u in enumerate(spoken) if u.speaker is Speaker.AGENT]
-        if not agent:
-            self.assertIsNone(context)
-            return
-        expected = [spoken[i].text.strip()[-AGENT_CHARS:] for i in agent][-AGENT_MESSAGES:]
-        self.assertEqual(tuple(expected), context.agent_messages)
-        after = spoken[agent[-1] + 1:]
-        self.assertEqual(after[0].text.strip() if after else None, context.user_reply)
-
-    @given(st.lists(st.text(min_size=1), min_size=0, max_size=6).filter(lambda m: not 1 <= len(m) <= 3))
-    def test_a_context_holds_one_to_three_agent_messages(self, messages):
-        with self.assertRaises(ValueError):
-            StopContext(tuple(messages), None)
-
-    @given(st.lists(st.text(min_size=1, max_size=20), min_size=1, max_size=3), st.none() | st.text(max_size=20))
-    def test_the_prompt_carries_every_message_and_the_reply_slot(self, messages, reply):
-        [system, user] = prompt_messages(StopContext(tuple(messages), reply))
-        self.assertEqual(("system", "user"), (system["role"], user["role"]))
+class PromptTest(unittest.TestCase):
+    def test_the_resume_prompt_is_marked_names_every_label_and_carries_no_session_text(self):
+        prompt = resume_prompt()
+        self.assertTrue(is_labeler_prompt(prompt))
         for label in StopReason:
-            self.assertIn(label.value, system["content"])
-        for text in messages:
-            self.assertIn(text, user["content"])
-        self.assertIn("(none)" if reply is None else reply, user["content"])
+            self.assertIn(label.value, prompt)
+        self.assertEqual(prompt, resume_prompt(), "fixed text: nothing from a session goes into it")
+
+    @given(UTTERANCES)
+    def test_the_eval_prompt_is_marked_and_carries_every_synthetic_message(self, utterances):
+        prompt = eval_prompt(utterances)
+        self.assertTrue(prompt.startswith(LABELER_MARKER))
+        for u in utterances:
+            self.assertIn(u.text, prompt)
 
 
 def _at(hours):
     return datetime(2026, 11, 1, tzinfo=timezone.utc) + timedelta(hours=hours)
 
 
-SETTLED = _at(1000)
+WINDOW = Window(_at(500), _at(1000))
 
 
-def _tree(i, responder, host, root_end, continuation_end, child_end, child_label, labels):
+def _tree(i, responder, host, root_end, continuation_end, child_end, child_label, labels, source="claude_code"):
     """A root, an optional continuation (top level) and an optional subagent child."""
     tree = f"t{i}"
-    rows = [SessionRow(tree, tree, host, "claude_code", labels[0], f"n{i}", None, _at(root_end), responder)]
+    rows = [SessionRow(tree, tree, host, source, labels[0], f"n{i}", None, _at(root_end), responder)]
     if continuation_end is not None:
-        rows.append(SessionRow(f"{tree}c", tree, host, "hermes", labels[1], f"n{i}c", None, _at(continuation_end),
+        rows.append(SessionRow(f"{tree}c", tree, host, "codex", labels[1], f"n{i}c", None, _at(continuation_end),
                                None))
     if child_end is not None:
         rows.append(SessionRow(f"{tree}s", tree, host, "claude_code", child_label, f"n{i}s", tree, _at(child_end),
@@ -101,40 +87,49 @@ TREES = st.lists(st.tuples(
     st.integers(0, 1100), st.none() | st.integers(0, 1100), st.none() | st.integers(0, 1100),
     st.sampled_from([None, "default", "household"]),
     st.tuples(st.sampled_from([None, "default", "household"]), st.sampled_from([None, "default", "household"])),
-    st.booleans()), max_size=8)
+    st.sampled_from(["claude_code", "hermes", "t3_code"]),
+    st.none() | st.integers(0, 1100)), max_size=8)
 
 
 class TreeStopsTest(unittest.TestCase):
     @given(TREES)
-    def test_only_settled_human_local_unexcluded_unlabeled_trees_and_their_latest_top_level_session(self, specs):
-        rows, labeled, expected = [], set(), {}
-        for i, (responder, host, root_end, cont_end, child_end, child_label, labels, done) in enumerate(specs):
-            tree_rows = _tree(i, responder, host, root_end, cont_end, child_end, child_label, labels)
+    def test_only_due_human_local_unexcluded_trees_with_an_enabled_source_and_their_latest_top_level_session(
+            self, specs):
+        rows, labeled, expected = [], {}, {}
+        for i, (responder, host, root_end, cont_end, child_end, child_label, labels, source, label_hour) \
+                in enumerate(specs):
+            tree_rows = _tree(i, responder, host, root_end, cont_end, child_end, child_label, labels, source)
             rows.extend(tree_rows)
-            if done:
-                labeled.add(f"t{i}")
-            eligible = (responder == "human" and host == "central-a" and not done
-                        and all(r.source_label != "household" for r in tree_rows)
-                        and all(r.ended_at < SETTLED for r in tree_rows))
-            if eligible:
-                top = max((r for r in tree_rows if r.parent_key is None), key=lambda r: (r.ended_at, r.key))
+            if label_hour is not None:
+                labeled[f"t{i}"] = _at(label_hour)
+            last = max(r.ended_at for r in tree_rows)
+            top = max((r for r in tree_rows if r.parent_key is None), key=lambda r: (r.ended_at, r.key))
+            due = (responder == "human" and host == "central-a"
+                   and all(r.source_label != "household" for r in tree_rows)
+                   and WINDOW.active_after <= last <= WINDOW.idle_since
+                   and (label_hour is None or _at(label_hour) < last)
+                   and top.source in ("claude_code", "codex"))
+            if due:
                 expected[f"t{i}"] = top.native_id
-        stops = tree_stops(rows, "central-a", {"household"}, labeled, SETTLED)
+        stops = tree_stops(rows, "central-a", {"claude_code", "codex"}, {"household"}, labeled, WINDOW)
         self.assertEqual(expected, {s.tree_key: s.native_id for s in stops})
         self.assertEqual(sorted(stops, key=lambda s: (s.ended_at, s.tree_key), reverse=True), stops)
 
-
     @given(TREES, st.data())
     def test_an_excluded_label_on_any_joined_record_excludes_the_tree(self, specs, data):
-        rows = [r for i, spec in enumerate(specs) for r in _tree(i, *spec[:7])]
+        rows = [r for i, spec in enumerate(specs) for r in _tree(i, *spec[:8])]
         if not rows:
             return
         target = data.draw(st.sampled_from(rows))
         marked = [r if r is not target else SessionRow(*[getattr(r, f) for f in (
             "key", "tree_key", "host_label", "source", "source_label", "native_id", "parent_key", "ended_at",
             "assignment_responder")], contributing_labels=(r.source_label, "household")) for r in rows]
-        stops = tree_stops(marked, "central-a", {"household"}, set(), SETTLED)
+        stops = tree_stops(marked, "central-a", {"claude_code", "codex"}, {"household"}, {}, WINDOW)
         self.assertNotIn(target.tree_key, {s.tree_key for s in stops})
+
+    def test_a_window_cannot_close_before_it_opens(self):
+        with self.assertRaises(ValueError):
+            Window(_at(2), _at(1))
 
 
 class EvalSetTest(unittest.TestCase):

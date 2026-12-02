@@ -3,7 +3,15 @@
 These are items the design has deliberately left for later. None of them is an open design question that blocks implementation.
 
 - **Codex and Cursor details.** Native-ID joins, responder fields and permission records are unverified. They stay `unknown` until fixtures show otherwise. The Cursor transcript format is an assumed one (`tests/fixtures/cursor_agent/README.md`).
-- **More stop-reason labeling** (ADR-0045). The first slice labels why human-assigned Session trees stop, with a local model on the central host. Not yet done: text readers for T3 Code threads without a provider transcript and for Cursor (those trees are skipped and counted), labeling trees collected on member hosts (their text is not on the central host), and relabeling when the model changes.
+- **More stop-reason labeling** (ADR-0045). The first slice labels why human-assigned Session trees stop, by asking each Claude Code or Codex session's own harness in an unsaved fork. Not yet done:
+  - Hermes, which can't fork without saving a visible session;
+  - Cursor;
+  - T3 Code threads with no provider transcript;
+  - trees on member hosts, where the session lives on that host.
+- **Unverified for stop-reason labeling:**
+  - whether `--resume --fork-session` (Claude Code) and `exec fork --ephemeral` (Codex) also write nothing. A fresh `--no-session-persistence` or `--ephemeral` run was checked and writes nothing. The collectors drop a saved fork anyway;
+  - Codex's `turn_context.model`;
+  - the real prompt-cache hit rate. `label` stores the cache-read tokens, so it can be measured.
 - **Fuzzy matching** of repeat asks and recurring decisions (ADR-0025).
 - **Spreading cost across days** using per-turn usage (ADR-0026).
 - **Sources not yet surveyed:** opencode, Gemini/Antigravity, Hermes inside WSL (ADR-0014).

@@ -182,7 +182,7 @@ The version of the deterministic rules that produced a label, stored with the la
 _Avoid_: model version
 
 **Stop reason**:
-Why a human-assigned Session tree stopped, as labeled by a local model: `done`, `blocked_on_human`, `blocked_on_credential`, `gave_up`, `wrong_direction`, `tool_failure` or `other` (ADR-0045). Stored with its labeler version and model name, never with text.
+Why a human-assigned Session tree stopped, as labeled by the session's own harness and model in an unsaved fork: `done`, `blocked_on_human`, `blocked_on_credential`, `gave_up`, `wrong_direction`, `tool_failure` or `other` (ADR-0045). Stored with its labeler version, harness and model, never with text.
 _Avoid_: end reason (that is a source's own field, item 10), outcome
 
 ### Reviews

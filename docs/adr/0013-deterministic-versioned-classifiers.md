@@ -3,7 +3,7 @@ status: accepted
 ---
 # Classifiers are deterministic and versioned
 
-_Amended by ADR-0045, which allows stop-reason labels from a local model on the central host, opt-in._
+_Amended by ADR-0045, which allows opt-in stop-reason labels from each session's own harness and model._
 
 Labels derived from content, such as whether an assistant message is a plain-text ask, come from deterministic rules. They do not come from an LLM. Every label records its **classifier version**, so history can be reclassified when the rules change. Each classifier ships with a labeled synthetic test set.
 

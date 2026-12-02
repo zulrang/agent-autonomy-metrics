@@ -48,8 +48,17 @@ The expected (host, source) pairs are a host's own enabled sources, and on the c
 
 ## Stop reasons (ADR-0045)
 
-`label` runs on the central host after `merge`, only when `labeling.enabled` is set. It picks Session trees whose root a human assigned, collected on the central host itself, with no Session from a source label in `labeling.exclude_source_labels`, no label at the current labeler version, and nothing that ended in the last 12 hours. Newest first, it labels up to `max_trees_per_run` of them.
+`label` runs on the central host, only when `labeling.enabled` is set, and starts with `collect` and `merge`. It picks Session trees that meet all of these:
+- a human assigned the root;
+- the tree was collected on the central host itself;
+- the stop is in a source enabled under `labeling.sources`;
+- no record joined into the tree has a source label in `labeling.exclude_source_labels`;
+- the last activity is between `min_idle_minutes` and `max_age_minutes` old;
+- there is no label at the current labeler version made after that activity.
 
-The stop is the end of the tree's latest-ending top-level Session (the root or a continuation). `label` re-reads that Session's text from this host's source store (`docs/extraction.md`), keeps the last three agent messages and the first user-side message after them, and asks the local model for one of `done`, `blocked_on_human`, `blocked_on_credential`, `gave_up`, `wrong_direction`, `tool_failure`, `other`. A reply that is not one label is stored as `other` and counted as invalid. An unreachable endpoint stops the run; trees not labeled are tried again next run. Only `(tree_key, labeler_version, reason, model, labeled_at)` is stored, in `<state_dir>/labels.sqlite`, and each merge copies it into the `stop_labels` table of `merged.sqlite`. The terminal shows counts only.
+The stop is the end of the tree's latest-ending top-level Session (the root or a continuation). `label` asks that Session's own harness (Claude Code or Codex) to fork it without saving the fork, using the model the session used. It sends one fixed question asking for one of `done`, `blocked_on_human`, `blocked_on_credential`, `gave_up`, `wrong_direction`, `tool_failure` or `other`. aam never reads or sends the session's text.
+- A reply that is not one label is stored as `other` and counted as invalid.
+- A failed harness call leaves the tree unlabeled for the next run.
+- Each label row holds `(tree_key, labeler_version, reason, harness, model, labeled_at)` and the token and cost counts the harness reported. It is stored in `<state_dir>/labels.sqlite`, and each merge copies it into the `stop_labels` table of `merged.sqlite`.
 
-`label-eval` runs the 14 synthetic cases in `tests/fixtures/stop_reasons/eval_v1.json` against the configured model and prints accuracy per class. Run it before trusting the labels and after every model change.
+`label-eval` runs the 14 synthetic cases in `tests/fixtures/stop_reasons/eval_v1.json` through a chosen harness and model, each in a fresh, unsaved, tool-free session, and prints accuracy per class. Run it before trusting the labels and after every model change.

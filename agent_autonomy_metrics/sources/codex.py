@@ -14,10 +14,11 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..collect import CollectContext, CollectedSession, SourceResult
-from ..config import SourceConfig, SqliteOptions
+from ..config import SourceConfig
 from ..model import GhPost, Responder, SessionRef, SessionRole, SourceKind, Tokens, Turn
 from ..privacy import Hasher
-from ..stop_reasons import Speaker, Utterance
+from ..labelers import ResumeTarget
+from ..stop_reasons import is_labeler_prompt
 from .common import commit_shas_from, gh_post_from_command, modified_since, pr_refs_in, read_json_lines, to_utc
 from .inputs import InputLog
 
@@ -261,6 +262,22 @@ def _role(source: Any, meta: Dict[str, Any]) -> Tuple[SessionRole, Optional[Sess
     return SessionRole.UNKNOWN, None
 
 
+def _is_labeler_rollout(lines: List[Dict[str, Any]], input_kind: str) -> bool:
+    """A fork that `label` ran (ADR-0045) and Codex saved anyway: its first new input is the labeler prompt.
+    A fork copies the parent's history, so any input carrying the marker marks the whole file."""
+    for line in lines:
+        payload = line.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        if line.get("type") == "event_msg" and payload.get("type") == "user_message" \
+                and is_labeler_prompt(_text_of(payload.get("message"))):
+            return True
+        if line.get("type") == "response_item" and payload.get("type") == "message" \
+                and payload.get("role") == "user" and is_labeler_prompt(_text_of(payload.get("content"))):
+            return True
+    return False
+
+
 def read_rollout(path: Path, salt: Hasher) -> Optional[CollectedSession]:
     lines = [line for _, line in read_json_lines(path)]
     r = _Rollout(salt, _has_turn_markers(lines))
@@ -287,7 +304,7 @@ def read_rollout(path: Path, salt: Hasher) -> Optional[CollectedSession]:
             r.compactions["line"] += 1
         if kind != "session_meta":
             r.touch(at)
-    if r.first_at is None or r.last_at is None:
+    if r.first_at is None or r.last_at is None or _is_labeler_rollout(lines, input_kind):
         return None
     r.close_turn()
     r.log.stop()
@@ -338,48 +355,18 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
     return SourceResult(sessions=tuple(sessions))
 
 
-def _utterance(payload: Dict[str, Any], kind: Any, input_kind: str) -> Optional[Utterance]:
-    """The text one rollout line adds to the conversation, taking user inputs from the same record as `read_rollout`."""
-    if kind == "event_msg":
-        ptype = payload.get("type")
-        item = payload.get("item") if isinstance(payload.get("item"), dict) else {}
-        item_type = str(item.get("type", "")).lower().replace("_", "")
-        if ptype == "user_message" and input_kind == "event":
-            return Utterance(Speaker.USER, _text_of(payload.get("message")))
-        if ptype == "agent_message":
-            return Utterance(Speaker.AGENT, _text_of(payload.get("message")))
-        if ptype == "item_completed" and item_type == "usermessage" and input_kind == "item":
-            return Utterance(Speaker.USER, _text_of(item))
-        if ptype == "item_completed" and item_type == "agentmessage":
-            return Utterance(Speaker.AGENT, _text_of(item))
-    elif kind == "response_item" and payload.get("type") == "message":
-        text = _text_of(payload.get("content"))
-        if payload.get("role") == "user" and input_kind == "response" and not _is_injected(text):
-            return Utterance(Speaker.USER, text)
-        if payload.get("role") == "assistant":
-            return Utterance(Speaker.AGENT, text)
-    return None
-
-
-def conversation(source: SourceConfig, native_id: str, sqlite: SqliteOptions) -> Optional[List[Utterance]]:
-    """The text of a rollout, in memory only, for stop-reason labeling (ADR-0045). Codex writes an agent
-    message both as an event and as a response item, so a repeat of the previous agent message is dropped."""
+def resume_target(source: SourceConfig, native_id: str) -> Optional[ResumeTarget]:
+    """The rollout's thread ID, working directory and latest model (`turn_context`), for `codex exec fork`."""
     root = source.path
     if root is None or not root.is_dir():
         return None
     path = next((p for p in rollout_files(root) if native_id in p.stem), None)
     if path is None:
         return None
-    lines = [line for _, line in read_json_lines(path)]
-    input_kind = _input_kind(lines)
-    out: List[Utterance] = []
-    for line in lines:
-        payload = line.get("payload")
-        said = _utterance(payload, line.get("type"), input_kind) if isinstance(payload, dict) else None
-        if said is None or not said.text.strip():
-            continue
-        if said.speaker is Speaker.AGENT and any(u.speaker is Speaker.AGENT and u.text == said.text
-                                                 for u in out[-2:]):
-            continue
-        out.append(said)
-    return out
+    cwd, model = None, None
+    for _, line in read_json_lines(path):
+        payload = line.get("payload") if isinstance(line.get("payload"), dict) else {}
+        if line.get("type") in ("session_meta", "turn_context"):
+            cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload["cwd"] else cwd
+            model = payload.get("model") if isinstance(payload.get("model"), str) and payload["model"] else model
+    return ResumeTarget(native_id, Path(cwd), model) if cwd else None

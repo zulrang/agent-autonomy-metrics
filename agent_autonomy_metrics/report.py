@@ -47,8 +47,8 @@ ITEMS: Tuple[Item, ...] = (
          "USD per tree"),
     Item(10, "Errors and end reasons", "How do sessions fail or end?", "errors", "errors"),
     # Shown only when labels exist: stop reasons come from the opt-in `label` command (ADR-0045).
-    Item(11, "Why Session trees stop", "Why did human-assigned Session trees stop? Labels from a model on the "
-         "central host; n is the number of labeled trees.", "labeled", "trees labeled"),
+    Item(11, "Why Session trees stop", "Why did human-assigned Session trees stop? Each session's own model "
+         "labeled its stop; n is the number of labeled trees.", "labeled", "trees labeled"),
 )
 OPTIONAL_ITEMS = (11,)
 

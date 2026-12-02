@@ -4,7 +4,6 @@ A bad config fails at load time with a message naming the bad field.
 """
 from __future__ import annotations
 
-import ipaddress
 import json
 import os
 import re
@@ -13,7 +12,6 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urlsplit
 
 from .model import HOST_LABEL_RE, PrivacyLevel, SourceKind
 
@@ -73,15 +71,20 @@ class SqliteOptions:
     allow_immutable: bool = False
 
 
+# Sources with a harness labeler (ADR-0045). Hermes can't fork a session without saving a visible one.
+LABELABLE_SOURCES = (SourceKind.CLAUDE_CODE, SourceKind.CODEX)
+
+
 @dataclass(frozen=True)
 class LabelingConfig:
-    """Stop-reason labeling by a model on this machine (ADR-0045). Off unless `enabled`."""
+    """Stop-reason labeling by each session's own harness (ADR-0045). Off unless `enabled`."""
 
     enabled: bool = False
-    endpoint: str = "http://127.0.0.1:11434/v1"
-    model: str = "qwen3:4b"
+    sources: Tuple[SourceKind, ...] = LABELABLE_SOURCES
+    min_idle_minutes: int = 10
+    max_age_minutes: int = 55
     exclude_source_labels: Tuple[str, ...] = ()
-    max_trees_per_run: int = 25
+    max_trees_per_run: int = 10
     timeout_seconds: int = 300
 
 
@@ -219,51 +222,32 @@ def _pull_target(raw: Any, where: str) -> PullTarget:
     return PullTarget(label, target, remote, tuple(expected))
 
 
-def is_loopback_host(host: str) -> bool:
-    """`localhost` or a loopback IP literal. Any other name could resolve off the machine."""
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
-def _endpoint(obj: _Object) -> str:
-    url = obj.get("endpoint", str, LabelingConfig.endpoint)
-    where = obj.name("endpoint")
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname or ""
-        parts.port  # raises on a malformed port
-    except ValueError:
-        raise ConfigError(f"{where}: not a valid URL") from None
-    if parts.scheme not in ("http", "https") or parts.username or parts.password or parts.query or parts.fragment:
-        raise ConfigError(f"{where}: expected a plain http(s) URL such as 'http://127.0.0.1:11434/v1'")
-    if not is_loopback_host(host):
-        raise ConfigError(f"{where}: must be a loopback address (127.0.0.1, ::1 or localhost); "
-                          "session text never leaves this machine (ADR-0045)")
-    return url.rstrip("/")
-
-
 def _labeling(raw: Any) -> LabelingConfig:
     obj = _Object(raw, "labeling")
-    obj.reject_unknown(("enabled", "endpoint", "model", "exclude_source_labels", "max_trees_per_run",
-                        "timeout_seconds"))
-    model = obj.get("model", str, LabelingConfig.model)
-    if not model.strip():
-        raise ConfigError("labeling.model: expected a model name")
+    obj.reject_unknown(("enabled", "sources", "min_idle_minutes", "max_age_minutes", "exclude_source_labels",
+                        "max_trees_per_run", "timeout_seconds"))
+    flags = _Object(obj.get("sources", dict, {}), "labeling.sources")
+    flags.reject_unknown(tuple(k.value for k in SourceKind))
+    for key in flags.data:
+        if key != "_comment" and key not in [k.value for k in LABELABLE_SOURCES]:
+            raise ConfigError(f"labeling.sources.{key}: no labeler; only claude_code and codex can fork a session "
+                              "without saving it (ADR-0045)")
+    sources = tuple(k for k in LABELABLE_SOURCES if flags.get(k.value, bool, True))
     excluded = obj.get("exclude_source_labels", list, [])
     for i, label in enumerate(excluded):
         if not isinstance(label, str) or not _SOURCE_LABEL_RE.match(label):
             raise ConfigError(f"labeling.exclude_source_labels[{i}]: expected a source label")
+    min_idle = obj.get("min_idle_minutes", int, LabelingConfig.min_idle_minutes)
+    max_age = obj.get("max_age_minutes", int, LabelingConfig.max_age_minutes)
+    if not 0 <= min_idle <= max_age <= 7 * 24 * 60:
+        raise ConfigError("labeling: need 0 <= min_idle_minutes <= max_age_minutes <= 10080")
     max_trees = obj.get("max_trees_per_run", int, LabelingConfig.max_trees_per_run)
-    if not 1 <= max_trees <= 10000:
-        raise ConfigError("labeling.max_trees_per_run: must be between 1 and 10000")
+    if not 1 <= max_trees <= 1000:
+        raise ConfigError("labeling.max_trees_per_run: must be between 1 and 1000")
     timeout = obj.get("timeout_seconds", int, LabelingConfig.timeout_seconds)
     if not 1 <= timeout <= 3600:
         raise ConfigError("labeling.timeout_seconds: must be between 1 and 3600")
-    return LabelingConfig(obj.get("enabled", bool, False), _endpoint(obj), model, tuple(excluded), max_trees,
+    return LabelingConfig(obj.get("enabled", bool, False), sources, min_idle, max_age, tuple(excluded), max_trees,
                           timeout)
 
 

@@ -11,8 +11,16 @@ from .batch import BatchError, batch_files, review_batches
 from .collect import SourceReader, run_collect, stale_pull_warning, stderr_log
 from .config import Config, ConfigError, HostKind, default_config_path, load_config
 from .explain import explain
-from .labeling import EVAL_SET, ConversationReader, labels_path, load_eval_set, run_eval, run_labeling
-from .local_model import LocalModel, ModelUnavailable
+from .labelers import LABELERS, HarnessMissing, Runner, subprocess_runner
+from .labeling import (
+    EVAL_SET,
+    TargetReader,
+    labels_path,
+    load_eval_set,
+    run_eval,
+    run_labeling,
+    window_for,
+)
 from .merge import merge
 from .metrics import build_report, load_store
 from .model import SourceKind
@@ -35,12 +43,14 @@ READERS: Dict[SourceKind, SourceReader] = {
 }
 
 
-# Sources whose text `label` can read back for a stop (ADR-0045). The others' trees are skipped.
-CONVERSATIONS: Dict[SourceKind, ConversationReader] = {
-    SourceKind.CLAUDE_CODE: claude_code.conversation,
-    SourceKind.CODEX: codex.conversation,
-    SourceKind.HERMES: hermes.conversation,
+# How `label` finds a stop's session for its harness to fork (ADR-0045). T3 Code labels through these too,
+# because a joined T3 Code Session's primary record is its Claude Code or Codex transcript.
+TARGETS: Dict[SourceKind, TargetReader] = {
+    SourceKind.CLAUDE_CODE: claude_code.resume_target,
+    SourceKind.CODEX: codex.resume_target,
 }
+# The one place harness CLIs are started from; tests replace it with a fake runner.
+RUNNER: Runner = subprocess_runner
 
 
 def default_db(config: Config) -> Path:
@@ -128,6 +138,15 @@ def cmd_explain(config: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def minutes(text: str) -> int:
+    """`45`, `45m` or `1h`."""
+    value = text.strip().lower()
+    try:
+        return int(value[:-1]) * 60 if value.endswith("h") else int(value[:-1] if value.endswith("m") else value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected minutes such as 45m or 1h, not {text!r}") from None
+
+
 def cmd_label(config: Config, args: argparse.Namespace) -> int:
     if config.host_kind is not HostKind.CENTRAL:
         print("label: only the central host labels stop reasons (ADR-0045)", file=sys.stderr)
@@ -135,15 +154,23 @@ def cmd_label(config: Config, args: argparse.Namespace) -> int:
     if not config.labeling.enabled:
         print("label: labeling is off; set labeling.enabled to true in the config (ADR-0045)", file=sys.stderr)
         return 2
+    min_idle = config.labeling.min_idle_minutes if args.min_idle is None else args.min_idle
+    max_age = config.labeling.max_age_minutes if args.max_age is None else args.max_age
+    if min_idle > max_age:
+        print("label: --min-idle must not be longer than --max-age", file=sys.stderr)
+        return 2
+    status = 0
+    if not args.no_collect:
+        status = max(cmd_collect(config, args), cmd_merge(config, args))
     db = Path(args.db) if args.db else default_db(config)
     if not db.exists():
         print(f"label: no merged store at {db}; run `merge` first", file=sys.stderr)
         return 2
-    model = LocalModel(config.labeling)
-    run = run_labeling(config, db, CONVERSATIONS, model.complete, datetime.now(timezone.utc), stderr_log)
+    now = datetime.now(timezone.utc)
+    run = run_labeling(config, db, TARGETS, RUNNER, now, window_for(now, min_idle, max_age), stderr_log)
     for line in run.lines():
         print(line)
-    return 1 if run.stopped_early or run.model_errors else 0
+    return max(status, 1 if run.stopped_early or run.harness_errors else 0)
 
 
 def cmd_label_eval(config: Config, args: argparse.Namespace) -> int:
@@ -151,12 +178,12 @@ def cmd_label_eval(config: Config, args: argparse.Namespace) -> int:
     if not cases_path.is_file():
         print(f"label-eval: no evaluation set at {cases_path}; pass --cases", file=sys.stderr)
         return 2
-    model = LocalModel(config.labeling)
-    print(f"model {config.labeling.model} at {config.labeling.endpoint}, {cases_path.name}")
+    labeler = LABELERS[args.harness]
+    print(f"{args.harness}, model {args.model or 'the harness default'}, {cases_path.name}")
     try:
-        result = run_eval(load_eval_set(cases_path), model.complete)
-    except ModelUnavailable as exc:
-        print(f"label-eval: model endpoint unavailable ({exc})", file=sys.stderr)
+        result = run_eval(load_eval_set(cases_path), labeler, args.model, RUNNER, config.labeling.timeout_seconds)
+    except HarnessMissing as exc:
+        print(f"label-eval: {exc}", file=sys.stderr)
         return 1
     for line in result.lines():
         print(line)
@@ -212,9 +239,15 @@ def build_parser() -> argparse.ArgumentParser:
     _report_options(report_p)
     explain_p = sub.add_parser("explain", help="print the ask text behind a hash, from this host's sources only")
     explain_p.add_argument("hash", help="an ask hash from the report")
-    label_p = sub.add_parser("label", help="central host: label why Session trees stopped, with a local model")
+    label_p = sub.add_parser("label", help="central host: collect, merge, then ask each recently stopped "
+                                           "session's own harness why it stopped")
     label_p.add_argument("--db", help="database path (default: <state_dir>/merged.sqlite)")
-    eval_p = sub.add_parser("label-eval", help="score the configured local model on the synthetic stop-reason set")
+    label_p.add_argument("--max-age", type=minutes, help="label trees active within this long (default: config)")
+    label_p.add_argument("--min-idle", type=minutes, help="and idle at least this long (default: config)")
+    label_p.add_argument("--no-collect", action="store_true", help="skip the collect and merge before labeling")
+    eval_p = sub.add_parser("label-eval", help="score a harness and model on the synthetic stop-reason set")
+    eval_p.add_argument("--harness", choices=sorted(LABELERS), default="claude_code", help="harness CLI to run")
+    eval_p.add_argument("--model", help="model to ask (default: the harness's default model)")
     eval_p.add_argument("--cases", help=f"evaluation set (default: {EVAL_SET.name} in tests/fixtures/stop_reasons)")
     sub.add_parser("status", help="show salt, batches and whether the central pull is keeping up")
     daily = sub.add_parser("run-daily", help="the scheduled job: what this host does each day")

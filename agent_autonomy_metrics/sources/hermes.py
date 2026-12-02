@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..classify import PLAIN_TEXT_ASK_VERSION, plain_text_ask
 from ..collect import CollectContext, CollectedSession, SourceResult
-from ..config import SourceConfig, SqliteOptions
+from ..config import SourceConfig
 from ..model import (
     Ask,
     AskType,
@@ -33,7 +33,6 @@ from ..model import (
     Turn,
 )
 from ..privacy import Hasher, normalize_text
-from ..stop_reasons import Speaker, Utterance
 from .common import (
     commit_shas_from,
     gh_post_from_command,
@@ -607,25 +606,3 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
                                min(stamps), max(stamps)))
     sessions.sort(key=lambda s: (s.started_at, s.native_id))
     return SourceResult(sessions=tuple(sessions))
-
-
-def conversation(source: SourceConfig, native_id: str, sqlite: SqliteOptions) -> Optional[List[Utterance]]:
-    """The text of one Session (its rotation chain), in memory only, for stop-reason labeling (ADR-0045).
-    Hermes's own notifications and compaction summaries are not the user speaking and are left out."""
-    if source.path is None:
-        return None
-    with open_sqlite_readonly(source.path, sqlite) as conn:
-        rows = {r["id"]: r for r in select_rows(conn, "sessions", SESSION_COLUMNS) if r["id"]}
-        chain = _chains(rows)[0].get(native_id)
-        if chain is None:
-            return None
-        by_session = _messages_for(conn, chain)
-    out: List[Utterance] = []
-    for m in messages_of(r for sid in chain for r in by_session.get(sid, ())):
-        if m.summary or not m.content.strip():
-            continue
-        if m.role == "assistant":
-            out.append(Utterance(Speaker.AGENT, m.content))
-        elif m.role == "user" and m.display_kind not in NOTIFICATION_DISPLAY_KINDS:
-            out.append(Utterance(Speaker.USER, m.content))
-    return out
