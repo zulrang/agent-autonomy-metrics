@@ -29,6 +29,7 @@ FIXTURE_DIR = FIXTURES / "hermes"
 T0 = 1795165200  # 2026-11-20 09:00:00 UTC, the fixture's time base
 NOW = datetime(2026, 11, 29, 4, tzinfo=timezone.utc)
 SINCE = datetime(2026, 11, 1, tzinfo=timezone.utc)
+ORCH_PREFIX = "ORCH-TEST:"  # synthetic; real prefixes live only in a host's config (ADR-0043)
 
 
 def at(offset: float) -> datetime:
@@ -50,7 +51,7 @@ class HermesCase(TempDirTestCase):
         return build_db(self.tmp / f"{folder}{name}.db", (FIXTURE_DIR / f"{name}.sql").read_text(encoding="utf-8"))
 
     def source(self, db: Path, label: str = "default") -> dict:
-        return {"kind": "hermes", "label": label, "path": str(db)}
+        return {"kind": "hermes", "label": label, "path": str(db), "orchestrator_prefixes": [ORCH_PREFIX]}
 
     def read_sessions(self, db: Path, label: str = "default", since: datetime = SINCE) -> Dict[str, CollectedSession]:
         config = self.make_config(sources=[self.source(db, label)])
@@ -63,7 +64,7 @@ class HermesGoldenTest(HermesCase):
         db = self.fixture_db("default")
         records = {r.native_id: r for r in source_golden(self, hermes.read, self.source(db), "hermes/default.json")}
         self.assertEqual({"h-cli-1", "h-sub-1", "h-cli-2", "h-odd-1", "h-compact-1", "h-rot-1", "h-rot-sub",
-                          "h-cron-1", "h-cron-empty-1", "h-cron-empty-2", "h-tg-1", "h-local-1", "h-desk-1"}, set(records),
+                          "h-cron-1", "h-cron-empty-1", "h-cron-empty-2", "h-tg-1", "h-local-1", "h-desk-1", "h-orch-1"}, set(records),
                          "h-old-1 is outside the window and h-rot-2 is folded into h-rot-1")
         self.assertEqual({"default"}, {r.source_label for r in records.values()})
 
@@ -105,7 +106,8 @@ class HermesExtractionTest(HermesCase):
             from agent_autonomy_metrics.config import parse_config
             config = parse_config({"config_version": 1, "host_label": "workstation-a", "isolated": True,
                                    "destination_dir": cls._dir.name + "/out", "state_dir": cls._dir.name + "/st",
-                                   "sources": [{"kind": "hermes", "label": label, "path": str(path)}]})
+                                   "sources": [{"kind": "hermes", "label": label, "path": str(path),
+                                                "orchestrator_prefixes": [ORCH_PREFIX]}]})
             ctx = CollectContext(SINCE, NOW, FIXED_SALT, config.host_label, config.sqlite)
             return {s.native_id: s for s in hermes.read(config.sources[0], ctx).sessions}
 
@@ -263,6 +265,12 @@ class HermesExtractionTest(HermesCase):
     def test_a_steer_does_not_end_the_turn(self):
         last = self.all["h-desk-1"].turns[-1]
         self.assertEqual((at(10880), at(10910), 1), (last.started_at, last.ended_at, last.tool_calls))
+
+    def test_a_configured_orchestrator_prefix_makes_a_row_the_orchestrators(self):
+        self.assertEqual([Assignment(at(11801), Responder.ORCHESTRATOR)], self.of("h-orch-1", Assignment),
+                         "the brief starts with the prefix after leading whitespace")
+        self.assertEqual([(at(11820), Responder.ORCHESTRATOR), (at(11840), Responder.HUMAN)],
+                         [(e.at, e.responder) for e in self.of("h-orch-1", Intervention)])
 
     def test_older_schema_without_uid_or_created_source_still_reads(self):
         s = self.legacy["l-cli-1"]
@@ -432,6 +440,43 @@ class HermesPropertyTest(HermesCase):
         else:
             self.assertEqual([(at(20), "Assignment", None, Responder.HUMAN)], inputs)
             self.assertEqual([at(20)], [t.started_at for t in session.turns], "no empty kickoff turn")
+
+    @given(st.lists(st.text("ab: ", min_size=1, max_size=4).filter(str.strip), max_size=3),
+           st.lists(st.text("ab: x", max_size=8), min_size=1, max_size=6))
+    def test_a_row_is_the_orchestrators_exactly_when_it_starts_with_a_configured_prefix(self, prefixes, texts):
+        import tempfile
+        rows = [{"id": i + 1, "session_id": "p-1", "role": "user", "content": text, "timestamp": T0 + 10 * i,
+                 "message_uid": f"u{i}", "active": 1, "compacted": 0} for i, text in enumerate(texts)]
+        with tempfile.TemporaryDirectory() as tmp:
+            db = make_db(Path(tmp) / "a.db", SESSION_COLUMNS, MESSAGE_COLUMNS, rows)
+            config = self.make_config(sources=[{"kind": "hermes", "label": "default", "path": str(db),
+                                                "orchestrator_prefixes": prefixes}])
+            ctx = CollectContext(SINCE, NOW, FIXED_SALT, config.host_label, config.sqlite)
+            [session] = hermes.read(config.sources[0], ctx).sessions
+        inputs = [e for e in session.events if isinstance(e, (Assignment, Intervention))]
+        expected = [Responder.ORCHESTRATOR if any(t.lstrip().startswith(p) for p in prefixes) else Responder.HUMAN
+                    for t in texts]
+        self.assertEqual(expected, [e.responder for e in inputs])
+
+    @given(st.booleans(), st.booleans())
+    def test_the_orchestrator_prefix_also_names_who_steered_and_who_answered_an_ask(self, prefixed, steer):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind"]
+        reply = dict(BASE_MESSAGES[2], content=("ORCH-TEST: " if prefixed else "") + "Yes",
+                     display_kind="steer" if steer else None)
+        rows = [BASE_MESSAGES[0], BASE_MESSAGES[1], reply]
+        with tempfile.TemporaryDirectory() as tmp:
+            db = make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, rows)
+            config = self.make_config(sources=[{"kind": "hermes", "label": "default", "path": str(db),
+                                                "orchestrator_prefixes": [ORCH_PREFIX]}])
+            ctx = CollectContext(SINCE, NOW, FIXED_SALT, config.host_label, config.sqlite)
+            [session] = hermes.read(config.sources[0], ctx).sessions
+        who = Responder.ORCHESTRATOR if prefixed else Responder.HUMAN
+        [later] = [e for e in session.events if isinstance(e, Intervention)]
+        self.assertEqual((InterventionKind.STEER if steer else InterventionKind.ANSWER, who), (later.kind, later.responder))
+        if not steer:
+            [ask] = [e for e in session.events if isinstance(e, Ask)]
+            self.assertEqual((who, at(20)), (ask.responder, ask.answered_at))
 
     @given(st.floats(min_value=1.7952e9, max_value=1.7960e9, allow_nan=False))
     def test_epoch_float_timestamps_normalize_to_utc(self, seconds):

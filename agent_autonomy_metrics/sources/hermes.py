@@ -274,6 +274,7 @@ class _Call:
 class _Fold:
     salt: Hasher
     responder: Responder
+    orchestrator_prefixes: Tuple[str, ...]
     events: List[Event] = field(default_factory=list)
     turns: List[Turn] = field(default_factory=list)
     gh_posts: List[GhPost] = field(default_factory=list)
@@ -318,13 +319,13 @@ class _Fold:
                                    len(normalize_text(ask.text)), PLAIN_TEXT_ASK_VERSION, Responder.UNKNOWN, None))
         self.last_text = None
 
-    def _answer_plain_asks(self, at: datetime) -> None:
+    def _answer_plain_asks(self, at: datetime, responder: Responder) -> None:
         """An input answers every plain-text ask still waiting for one. Several wait when Hermes's own
         notifications woke the agent in between, and it asked again."""
         for i in self.pending_plain_asks:
             event = self.events[i]
             self.events[i] = Ask(event.at, event.ask_type, event.text_hash, event.length,
-                                 event.classifier_version, self.responder, at)
+                                 event.classifier_version, responder, at)
         self.pending_plain_asks.clear()
 
     # -- messages ----------------------------------------------------------------
@@ -354,14 +355,16 @@ class _Fold:
                 self.kickoff_at = m.at
                 self.start_turn(m.at)
             return
+        relayed = m.content.lstrip().startswith(self.orchestrator_prefixes)
         if not self.seen_assignment:
             self.seen_assignment = True
             self.kickoff_at, self.turn_start = None, None  # the agent did nothing on the kickoff
-            self.events.append(Assignment(m.at, self.responder))
+            self.events.append(Assignment(m.at, Responder.ORCHESTRATOR if relayed else self.responder))
             self.start_turn(m.at)
             return
         if m.display_kind == STEER_DISPLAY_KIND:
-            self.events.append(Intervention(m.at, InterventionKind.STEER, Responder.HUMAN))
+            self.events.append(Intervention(m.at, InterventionKind.STEER,
+                                            Responder.ORCHESTRATOR if relayed else Responder.HUMAN))
             self.touch(m.at)
             return
         self.end_turn()
@@ -371,9 +374,10 @@ class _Fold:
             self.events.append(Intervention(m.at, InterventionKind.FOLLOW_UP, Responder.AUTOMATED))
             self.start_turn(m.at)
             return
+        responder = Responder.ORCHESTRATOR if relayed else self.responder
         kind = InterventionKind.ANSWER if self.pending_plain_asks else InterventionKind.FOLLOW_UP
-        self._answer_plain_asks(m.at)
-        self.events.append(Intervention(m.at, kind, self.responder))
+        self._answer_plain_asks(m.at, responder)
+        self.events.append(Intervention(m.at, kind, responder))
         self.start_turn(m.at)
 
     def assistant(self, m: Message) -> None:
@@ -531,9 +535,10 @@ def _role(root: Dict[str, Any], rows: Dict[str, Dict[str, Any]], root_of: Dict[s
 
 
 def _build(chain: List[Dict[str, Any]], messages: List[Message], compactions: int, role: Tuple[Any, ...],
-           salt: Hasher, started: datetime, ended: datetime) -> CollectedSession:
+           orchestrator_prefixes: Tuple[str, ...], salt: Hasher, started: datetime,
+           ended: datetime) -> CollectedSession:
     root = chain[0]
-    fold = _Fold(salt, input_responder(root))
+    fold = _Fold(salt, input_responder(root), orchestrator_prefixes)
     for message in messages:
         fold.message(message)
     fold.finish()
@@ -597,6 +602,7 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
         if not stamps:
             continue
         role = _role(chain[0], rows, root_of, source.label)
-        sessions.append(_build(chain, messages, compactions, role, ctx.salt, min(stamps), max(stamps)))
+        sessions.append(_build(chain, messages, compactions, role, source.orchestrator_prefixes, ctx.salt,
+                               min(stamps), max(stamps)))
     sessions.sort(key=lambda s: (s.started_at, s.native_id))
     return SourceResult(sessions=tuple(sessions))

@@ -140,7 +140,7 @@ The reader runs only `gh api graphql` read queries (ADR-0007) and produces PR re
 
 ## Hermes Agent
 
-Fixtures: `tests/fixtures/hermes/default.sql` (profile `default`, every case below), `work.sql` (profile `work`: the same tables with reversed column order and extra unused columns, to pin selection by column name) and `legacy.sql` (an older schema without `rewind_count`, `message_uid`, `created_source`, `git_repo_root`). Each script builds a throwaway SQLite database at test time. Goldens: `tests/golden/hermes/default.json`, `default-counts-only.json`, `work.json`, `work-as-default.json`, `legacy.json`. The config entry's `label` is the profile and becomes `source_label`.
+Fixtures: `tests/fixtures/hermes/default.sql` (profile `default`, every case below), `work.sql` (profile `work`: the same tables with reversed column order and extra unused columns, to pin selection by column name) and `legacy.sql` (an older schema without `rewind_count`, `message_uid`, `created_source`, `git_repo_root`). Each script builds a throwaway SQLite database at test time. Goldens: `tests/golden/hermes/default.json`, `default-counts-only.json`, `work.json`, `work-as-default.json`, `legacy.json`. The config entry's `label` is the profile and becomes `source_label`. The goldens are read with `orchestrator_prefixes: ["ORCH-TEST:"]`.
 
 Window: a Session is kept when its `started_at`, its `ended_at` or any of its message timestamps (epoch seconds, normalized to UTC) is at or after the run's start. A folded chain (below) counts as one Session.
 
@@ -156,8 +156,9 @@ Window: a Session is kept when its `started_at`, its `ended_at` or any of its me
 | Rows sharing a `message_uid` in one Session | One message. The `active = 1` copy wins, else the earliest row. A database without `message_uid` is not deduplicated. |
 | `active = 0` and `compacted = 0` rows (rewound) | Kept: the turn happened. |
 | Input responder | `created_source` first, then `source`, ignoring unrecognized values: `cli`, `tui`, `desktop`, `gui`, `acp` and the chat platforms (`telegram`, `discord`, `slack`, ...) → `human`; `cron`, `scheduled`, `batch`, `webhook` → `automated`; `subagent` → `orchestrator`. `local`, `oneshot`, `tool`, `kanban`, `api-server` and anything else → `unknown`. |
-| First `user` message that is not a Hermes notification (below) | The Assignment, with the input responder. |
+| First `user` message that is not a Hermes notification (below) | The Assignment, with the input responder (`orchestrator` when it starts with a configured prefix, below). |
 | A Hermes notification ahead of every other `user` row | A kickoff. If an assistant row follows before any prompt, the agent acted on it: the kickoff is the Assignment, responder `automated`, and starts the first turn; the person's first row is then an `answer` or `follow_up`. Otherwise it is not an input and leaves no turn. |
+| A `user` message that starts, after leading whitespace, with one of the source's `orchestrator_prefixes` (ADR-0043) | Responder `orchestrator` instead of the input responder, for the Assignment, a later input or a steer. Hermes notifications stay `automated`. |
 | Later `user` message with `display_kind = 'steer'` | A `steer`, responder `human`. It does not end the turn. |
 | Later `user` message with `display_kind` `hidden`, `internal_notification`, `process_complete` or `async_delegation_complete` | Hermes's own notification: a `follow_up` with responder `automated`. It ends the turn and starts a new one, but never answers a plain-text ask. The next input that is not a notification answers every plain-text ask still waiting, including asks the agent made after a notification woke it. |
 | Any other later `user` message | An `answer` after a plain-text ask, else a `follow_up`, with the input responder. |

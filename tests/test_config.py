@@ -131,6 +131,25 @@ class ConfigValidationTest(unittest.TestCase):
             parse_config(base_config(sources=[github]))
         self.assertEqual(SourceKind.GITHUB, parse_config(base_config(isolated=True, sources=[github])).sources[0].kind)
 
+    @given(st.lists(st.text(min_size=1, max_size=30).filter(str.strip), max_size=4))
+    def test_hermes_orchestrator_prefixes_are_kept_verbatim(self, prefixes):
+        source = {"kind": "hermes", "path": "/tmp/state.db", "orchestrator_prefixes": prefixes}
+        self.assertEqual(tuple(prefixes), parse_config(base_config(sources=[source])).sources[0].orchestrator_prefixes)
+
+    @given(st.sampled_from([k.value for k in SourceKind if k is not SourceKind.HERMES]))
+    def test_only_hermes_sources_take_orchestrator_prefixes(self, kind):
+        source = {"kind": kind, "path": "/tmp/x", "orchestrator_prefixes": ["ORCH-TEST:"]}
+        if kind == "github":
+            source = {"kind": kind, "owners": ["example-org"], "orchestrator_prefixes": ["ORCH-TEST:"]}
+        with self.assertRaisesRegex(ConfigError, r"orchestrator_prefixes: only hermes sources"):
+            parse_config(base_config(isolated=True, sources=[source]))
+
+    @given(st.sampled_from(["", "   ", 7, None, ["x"]]))
+    def test_a_blank_or_non_text_prefix_is_refused(self, bad):
+        source = {"kind": "hermes", "path": "/tmp/state.db", "orchestrator_prefixes": ["ok", bad]}
+        with self.assertRaisesRegex(ConfigError, r"orchestrator_prefixes\[1\]: expected non-empty text"):
+            parse_config(base_config(sources=[source]))
+
     def test_isolated_host_has_no_pull_section(self):
         pull = [{"host_label": "workstation-b", "ssh_target": "b.example", "remote_destination_dir": "out",
                  "expected_sources": ["claude_code"]}]

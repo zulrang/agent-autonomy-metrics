@@ -49,6 +49,8 @@ class SourceConfig:
     enabled: bool
     path: Optional[Path]
     owners: Tuple[str, ...]
+    # Hermes only: a `user` row starting with one of these came from an orchestrating agent (ADR-0043).
+    orchestrator_prefixes: Tuple[str, ...]
 
     @property
     def display(self) -> str:
@@ -143,7 +145,7 @@ def _days(obj: _Object, key: str, default: int) -> int:
 
 def _source(raw: Any, where: str) -> SourceConfig:
     obj = _Object(raw, where)
-    obj.reject_unknown(("kind", "label", "enabled", "path", "owners"))
+    obj.reject_unknown(("kind", "label", "enabled", "path", "owners", "orchestrator_prefixes"))
     kind_name = obj.get("kind", str)
     try:
         kind = SourceKind(kind_name)
@@ -168,10 +170,17 @@ def _source(raw: Any, where: str) -> SourceConfig:
             if kind not in DEFAULT_PATHS:
                 raise ConfigError(f"{obj.name('path')}: required for {kind.value} sources")
             path = DEFAULT_PATHS[kind]
+    prefixes = obj.get("orchestrator_prefixes", list, [])
+    if prefixes and kind is not SourceKind.HERMES:
+        raise ConfigError(f"{obj.name('orchestrator_prefixes')}: only hermes sources have orchestrator prefixes")
+    for i, prefix in enumerate(prefixes):
+        if not isinstance(prefix, str) or not prefix.strip():
+            raise ConfigError(f"{obj.name('orchestrator_prefixes')}[{i}]: expected non-empty text")
     enabled = obj.get("enabled", bool, True)
     if kind is SourceKind.GITHUB and enabled and not owners:
         raise ConfigError(f"{obj.name('owners')}: an enabled github source needs an allowlist (ADR-0031)")
-    return SourceConfig(kind, label, enabled, None if path is None else _expand(path), tuple(owners))
+    return SourceConfig(kind, label, enabled, None if path is None else _expand(path), tuple(owners),
+                        tuple(prefixes))
 
 
 def _pull_target(raw: Any, where: str) -> PullTarget:
