@@ -68,7 +68,7 @@ SESSION_COLUMNS = [
     "git_repo_root", "estimated_cost_usd", "actual_cost_usd"]
 MESSAGE_COLUMNS = [
     "id", "session_id", "role", "content", "tool_call_id", "tool_calls", "tool_name", "timestamp",
-    "display_metadata", "_compressed_summary", "active", "compacted", "message_uid"]
+    "display_metadata", "_compressed_summary", "active", "compacted", "message_uid", "display_kind"]
 
 _APPROVED_RE = re.compile(r"Command required approval \(.*?\) and was approved by the user", re.DOTALL)
 _AUTO_APPROVED_RE = re.compile(r"Command was flagged \(.*?\) and auto-approved by (.*?)\.(?:\s|$)", re.DOTALL)
@@ -76,6 +76,11 @@ _RULE_APPROVALS = ("the command_allowlist entry", "an 'always' approval", "an ap
 _DECISION_FIELDS = ("approval", "error", "message")
 INTERRUPT_MARKERS = ("[Command interrupted]",)
 INTERRUPT_PREFIXES = ("Operation interrupted:", "[Tool execution cancelled")
+# A `user` row's `display_kind`: a person steering a running agent, or Hermes's own notifications.
+STEER_DISPLAY_KIND = "steer"
+NOTIFICATION_DISPLAY_KINDS = frozenset({"hidden", "internal_notification", "process_complete",
+                                        "async_delegation_complete"})
+COMPACTION_PREFIX = "[CONTEXT COMPACTION"
 
 
 # --- surfaces and responders (ADR-0010) -------------------------------------
@@ -197,6 +202,7 @@ class Message:
     tool_calls: List[Any]
     tool_name: str
     metadata: Dict[str, Any]
+    display_kind: str
     summary: bool
 
 
@@ -232,9 +238,15 @@ def messages_of(rows: Iterable[Dict[str, Any]]) -> List[Message]:
             tool_call_id=str(row.get("tool_call_id") or ""),
             tool_calls=tool_calls if isinstance(tool_calls, list) else [],
             tool_name=str(row.get("tool_name") or ""), metadata=_as_dict(row.get("display_metadata")),
-            summary=bool(row.get("_compressed_summary"))))
+            display_kind=str(row.get("display_kind") or ""), summary=_is_compaction_summary(row)))
     out.sort(key=lambda m: (m.at, m.id))
     return out
+
+
+def _is_compaction_summary(row: Dict[str, Any]) -> bool:
+    content = row.get("content")
+    return bool(row.get("_compressed_summary")) or (
+        isinstance(content, str) and content.lstrip().startswith(COMPACTION_PREFIX))
 
 
 def _rank(row: Dict[str, Any]) -> Tuple[int, int]:
@@ -272,8 +284,9 @@ class _Fold:
     turn_tools: int = 0
     last_text: Optional[str] = None
     last_text_at: Optional[datetime] = None
-    plain_ask_pending: bool = False
+    pending_plain_asks: List[int] = field(default_factory=list)  # indices into `events`
     seen_assignment: bool = False
+    kickoff_at: Optional[datetime] = None  # a Hermes notification ahead of any prompt, not yet the Assignment
     pending: Dict[str, _Call] = field(default_factory=dict)
     open_asks: Dict[str, Tuple[datetime, str]] = field(default_factory=dict)
 
@@ -300,19 +313,19 @@ class _Fold:
             return
         ask = plain_text_ask(self.last_text)
         if ask is not None:
+            self.pending_plain_asks.append(len(self.events))
             self.events.append(Ask(self.last_text_at, AskType.PLAIN_TEXT, self.salt.hash_text(ask.text),
                                    len(normalize_text(ask.text)), PLAIN_TEXT_ASK_VERSION, Responder.UNKNOWN, None))
-            self.plain_ask_pending = True
         self.last_text = None
 
-    def _answer_last_plain_ask(self, at: datetime) -> None:
-        self.plain_ask_pending = False
-        for i in range(len(self.events) - 1, -1, -1):
+    def _answer_plain_asks(self, at: datetime) -> None:
+        """An input answers every plain-text ask still waiting for one. Several wait when Hermes's own
+        notifications woke the agent in between, and it asked again."""
+        for i in self.pending_plain_asks:
             event = self.events[i]
-            if isinstance(event, Ask) and event.ask_type is AskType.PLAIN_TEXT and event.answered_at is None:
-                self.events[i] = Ask(event.at, event.ask_type, event.text_hash, event.length,
-                                     event.classifier_version, self.responder, at)
-                return
+            self.events[i] = Ask(event.at, event.ask_type, event.text_hash, event.length,
+                                 event.classifier_version, self.responder, at)
+        self.pending_plain_asks.clear()
 
     # -- messages ----------------------------------------------------------------
 
@@ -333,20 +346,40 @@ class _Fold:
             self.tool(m)
 
     def user(self, m: Message) -> None:
+        notification = m.display_kind in NOTIFICATION_DISPLAY_KINDS
+        if notification and not self.seen_assignment:
+            # Context Hermes places ahead of the first prompt. It is the Assignment only if the agent
+            # acts on it before a prompt arrives (see `assistant`).
+            if self.kickoff_at is None:
+                self.kickoff_at = m.at
+                self.start_turn(m.at)
+            return
         if not self.seen_assignment:
             self.seen_assignment = True
+            self.kickoff_at, self.turn_start = None, None  # the agent did nothing on the kickoff
             self.events.append(Assignment(m.at, self.responder))
             self.start_turn(m.at)
             return
+        if m.display_kind == STEER_DISPLAY_KIND:
+            self.events.append(Intervention(m.at, InterventionKind.STEER, Responder.HUMAN))
+            self.touch(m.at)
+            return
         self.end_turn()
         self.close_plain_ask()
-        kind = InterventionKind.ANSWER if self.plain_ask_pending else InterventionKind.FOLLOW_UP
-        if self.plain_ask_pending:
-            self._answer_last_plain_ask(m.at)
+        if notification:
+            # Hermes woke the agent itself; a pending plain-text ask stays open for a person to answer.
+            self.events.append(Intervention(m.at, InterventionKind.FOLLOW_UP, Responder.AUTOMATED))
+            self.start_turn(m.at)
+            return
+        kind = InterventionKind.ANSWER if self.pending_plain_asks else InterventionKind.FOLLOW_UP
+        self._answer_plain_asks(m.at)
         self.events.append(Intervention(m.at, kind, self.responder))
         self.start_turn(m.at)
 
     def assistant(self, m: Message) -> None:
+        if not self.seen_assignment and self.kickoff_at is not None:
+            self.seen_assignment = True
+            self.events.append(Assignment(self.kickoff_at, Responder.AUTOMATED))
         self.touch(m.at)
         for entry in m.tool_calls:
             calls = inner_calls(entry)
@@ -407,6 +440,8 @@ class _Fold:
         self.start_turn(m.at)
 
     def finish(self) -> None:
+        if not self.seen_assignment:
+            self.turn_start = None  # a kickoff nothing acted on is not a turn
         self.end_turn()
         self.close_plain_ask()
         for asked_at, text in self.open_asks.values():

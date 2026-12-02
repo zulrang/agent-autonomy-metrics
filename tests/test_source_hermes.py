@@ -63,7 +63,7 @@ class HermesGoldenTest(HermesCase):
         db = self.fixture_db("default")
         records = {r.native_id: r for r in source_golden(self, hermes.read, self.source(db), "hermes/default.json")}
         self.assertEqual({"h-cli-1", "h-sub-1", "h-cli-2", "h-odd-1", "h-compact-1", "h-rot-1", "h-rot-sub",
-                          "h-cron-1", "h-cron-empty-1", "h-cron-empty-2", "h-tg-1", "h-local-1"}, set(records),
+                          "h-cron-1", "h-cron-empty-1", "h-cron-empty-2", "h-tg-1", "h-local-1", "h-desk-1"}, set(records),
                          "h-old-1 is outside the window and h-rot-2 is folded into h-rot-1")
         self.assertEqual({"default"}, {r.source_label for r in records.values()})
 
@@ -247,6 +247,23 @@ class HermesExtractionTest(HermesCase):
         self.assertEqual([Assignment(at(9601), Responder.UNKNOWN)], self.of("h-local-1", Assignment),
                          "source `local` with no created_source says nothing about who typed")
 
+    def test_hermes_notifications_and_compaction_summaries_are_never_a_person(self):
+        got = [(e.at, e.kind, e.responder) for e in self.of("h-desk-1", Intervention)]
+        self.assertEqual([(at(10820), InterventionKind.FOLLOW_UP, Responder.AUTOMATED),  # hidden
+                          (at(10840), InterventionKind.FOLLOW_UP, Responder.AUTOMATED),  # internal_notification
+                          (at(10850), InterventionKind.FOLLOW_UP, Responder.AUTOMATED),  # process_complete
+                          (at(10860), InterventionKind.FOLLOW_UP, Responder.AUTOMATED),  # async_delegation_complete
+                          (at(10880), InterventionKind.ANSWER, Responder.HUMAN),
+                          (at(10895), InterventionKind.STEER, Responder.HUMAN)], got,
+                         "the [CONTEXT COMPACTION summary at 10870 is not an input")
+        [ask] = self.of("h-desk-1", Ask)
+        self.assertEqual((at(10830), Responder.HUMAN, at(10880)), (ask.at, ask.responder, ask.answered_at),
+                         "a notification does not answer the plain-text ask; the person does")
+
+    def test_a_steer_does_not_end_the_turn(self):
+        last = self.all["h-desk-1"].turns[-1]
+        self.assertEqual((at(10880), at(10910), 1), (last.started_at, last.ended_at, last.tool_calls))
+
     def test_older_schema_without_uid_or_created_source_still_reads(self):
         s = self.legacy["l-cli-1"]
         self.assertEqual([Assignment(at(1), Responder.HUMAN)], [e for e in s.events if isinstance(e, Assignment)])
@@ -327,6 +344,94 @@ class HermesPropertyTest(HermesCase):
             base, dup = self.collect(plain), self.collect(duplicated)
             self.assertEqual(base.events, dup.events)
             self.assertEqual(base.turns, dup.turns)
+
+    @given(st.lists(st.tuples(st.integers(0, 30), st.sampled_from(
+        sorted(hermes.NOTIFICATION_DISPLAY_KINDS) + ["compaction", "steer"])), max_size=6))
+    def test_hermes_own_rows_never_add_or_change_a_persons_input(self, inserted):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind", "_compressed_summary"]
+        extra = []
+        for n, (offset, kind) in enumerate(inserted):
+            row = {"id": 200 + n, "session_id": "p-1", "role": "user", "content": "[synthetic]",
+                   "timestamp": T0 + (max(offset, 1) if kind == "steer" else offset), "message_uid": f"x{n}",
+                   "active": 1, "compacted": 0}
+            if kind == "compaction":
+                row.update(content="[CONTEXT COMPACTION] synthetic", _compressed_summary=n % 2)
+            else:
+                row["display_kind"] = kind
+            extra.append(row)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            base = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, BASE_MESSAGES))
+            got = self.collect(make_db(Path(tmp) / "b.db", SESSION_COLUMNS, columns, BASE_MESSAGES + extra))
+
+        def persons(session):
+            return [e for e in session.events if getattr(e, "responder", None) is Responder.HUMAN
+                    and getattr(e, "kind", None) is not InterventionKind.STEER]
+        self.assertEqual(persons(base), persons(got))
+        steers = [e for e in got.events if isinstance(e, Intervention) and e.kind is InterventionKind.STEER]
+        self.assertEqual(sum(k == "steer" for _, k in inserted), len(steers))
+        self.assertTrue(all(e.responder is Responder.HUMAN for e in steers))
+        notified = [e for e in got.events if isinstance(e, Intervention) and e.responder is Responder.AUTOMATED]
+        self.assertEqual(sum(k in hermes.NOTIFICATION_DISPLAY_KINDS and o >= 1 for o, k in inserted), len(notified),
+                         "a notification ahead of the first prompt (at T0 + 1) is not an input at all")
+
+    @given(st.lists(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), min_size=1, max_size=4))
+    def test_a_persons_answer_answers_every_ask_the_agent_made_while_hermes_woke_it(self, kinds):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind"]
+        rows = [dict(BASE_MESSAGES[0]), dict(BASE_MESSAGES[1])]  # the task, then "Should I continue?"
+        for n, kind in enumerate(kinds):
+            rows.append({"id": 10 + 2 * n, "session_id": "p-1", "role": "user", "content": "[synthetic]",
+                         "timestamp": T0 + 6 + 2 * n, "message_uid": f"n{n}", "display_kind": kind})
+            rows.append({"id": 11 + 2 * n, "session_id": "p-1", "role": "assistant",
+                         "content": f"Should I continue with step {n}?", "timestamp": T0 + 7 + 2 * n,
+                         "message_uid": f"q{n}"})
+        rows.append(dict(BASE_MESSAGES[2], timestamp=T0 + 60))  # the person's "Yes"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            session = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, rows))
+        asks = [e for e in session.events if isinstance(e, Ask)]
+        self.assertEqual(len(kinds) + 1, len(asks))
+        self.assertEqual({(Responder.HUMAN, at(60))}, {(a.responder, a.answered_at) for a in asks})
+
+    @given(st.lists(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), min_size=1, max_size=3))
+    def test_a_session_of_only_notifications_records_nothing(self, kinds):
+        import tempfile
+        rows = [{"id": n + 1, "session_id": "p-1", "role": "user", "content": "[synthetic]", "timestamp": T0 + n,
+                 "message_uid": f"k{n}", "display_kind": kind} for n, kind in enumerate(kinds)]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            session = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, MESSAGE_COLUMNS + ["display_kind"],
+                                           rows))
+        self.assertEqual(((), ()), (session.events, session.turns), "so its tree is empty (docs/metrics.md)")
+
+    @given(st.sampled_from(sorted(hermes.NOTIFICATION_DISPLAY_KINDS)), st.booleans())
+    def test_a_kickoff_notification_is_the_assignment_only_when_the_agent_acts_on_it(self, kind, acted):
+        import tempfile
+        columns = MESSAGE_COLUMNS + ["display_kind"]
+        rows = [{"id": 1, "session_id": "p-1", "role": "user", "content": "[synthetic]", "timestamp": T0,
+                 "message_uid": "k", "display_kind": kind}]
+        if acted:
+            rows.append({"id": 2, "session_id": "p-1", "role": "assistant", "content": "Should I start?",
+                         "timestamp": T0 + 5, "message_uid": "a"})
+        rows.append({"id": 3, "session_id": "p-1", "role": "user", "content": "Yes, start.",
+                     "timestamp": T0 + 20, "message_uid": "u"})
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tmp = Path(tmp)
+            session = self.collect(make_db(Path(tmp) / "a.db", SESSION_COLUMNS, columns, rows))
+        inputs = [(e.at, type(e).__name__, getattr(e, "kind", None), e.responder) for e in session.events
+                  if isinstance(e, (Assignment, Intervention))]
+        if acted:
+            self.assertEqual([(at(0), "Assignment", None, Responder.AUTOMATED),
+                              (at(20), "Intervention", InterventionKind.ANSWER, Responder.HUMAN)], inputs)
+            [ask] = [e for e in session.events if isinstance(e, Ask)]
+            self.assertEqual((Responder.HUMAN, at(20)), (ask.responder, ask.answered_at))
+            self.assertEqual((at(0), at(5)), (session.turns[0].started_at, session.turns[0].ended_at),
+                             "the agent's work on the kickoff is a turn")
+        else:
+            self.assertEqual([(at(20), "Assignment", None, Responder.HUMAN)], inputs)
+            self.assertEqual([at(20)], [t.started_at for t in session.turns], "no empty kickoff turn")
 
     @given(st.floats(min_value=1.7952e9, max_value=1.7960e9, allow_nan=False))
     def test_epoch_float_timestamps_normalize_to_utc(self, seconds):
