@@ -57,6 +57,8 @@ INSERT INTO sessions (id, source, started_at, ended_at, created_source, end_reas
 INSERT INTO sessions (id, source, started_at, ended_at, created_source, parent_session_id, end_reason, cwd, git_branch, input_tokens, output_tokens, estimated_cost_usd) VALUES ('h-rot-2', 'local', 1795172500, 1795172800, 'tui', 'h-rot-1', 'tui_close', '/home/user/src/tool', 'port', 200, 80, 0.02);
 INSERT INTO sessions (id, source, started_at, ended_at, created_source, parent_session_id) VALUES ('h-rot-sub', 'subagent', 1795172520, 1795172540, 'subagent', 'h-rot-2');
 INSERT INTO sessions (id, source, started_at, ended_at, end_reason) VALUES ('h-cron-1', 'cron', 1795174200, 1795174300, 'done');
+INSERT INTO sessions (id, source, started_at, ended_at, end_reason, message_count, tool_call_count) VALUES ('h-cron-empty-1', 'cron', 1795174400, 1795174401, 'startup_orphan_reap', 0, 0);
+INSERT INTO sessions (id, source, started_at, ended_at, end_reason, message_count, tool_call_count) VALUES ('h-cron-empty-2', 'cron', 1795174500, 1795174500, 'cron_suppressed', 0, 0);
 INSERT INTO sessions (id, source, started_at, ended_at, user_id) VALUES ('h-tg-1', 'telegram', 1795174700, 1795174760, 'platform-user-1');
 INSERT INTO sessions (id, source, started_at, ended_at) VALUES ('h-local-1', 'local', 1795174800, 1795174820);
 INSERT INTO sessions (id, source, started_at, ended_at, created_source) VALUES ('h-old-1', 'cli', 1793165200, 1793166200, 'cli');

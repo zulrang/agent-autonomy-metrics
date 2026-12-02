@@ -155,7 +155,7 @@ class RecurringDecisionTest(unittest.TestCase):
         trees, sessions, events = {}, [], []
         for i, repo in enumerate(repos):
             key = f"t{i}"
-            trees[key] = Tree(key, "h", "claude_code", repo, at(i), "human")
+            trees[key] = Tree(key, "h", "claude_code", repo, at(i), "human", False)
             sessions.append(SessionRow(key, key, at(i), "e1", repo, 0, None, None, 0))
             events.append(EventRow(key, at(i), "ask", "plain_text", "human", "0123456789abcdef", None))
         events.append(EventRow("t0", at(9), "ask", "plain_text", "human", "0123456789abcdef", None))

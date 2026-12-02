@@ -88,6 +88,9 @@ _Avoid_: duplicate, mirror
 A root Session plus every Session started from it, directly or indirectly. It is the unit a piece of work is measured by.
 _Avoid_: job, task, workflow
 
+**Empty Session tree**:
+A Session tree in which no Session recorded an input, an event, a turn or a tool call, such as a Hermes cron session closed before its first message. It counts toward errors and end reasons only, never as a tree.
+
 **Session role**:
 How a Session started, taken only from source evidence: `root`, `delegate`, `subagent`, or `unknown`.
 _Avoid_: agent type, mode
