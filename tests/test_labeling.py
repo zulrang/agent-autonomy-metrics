@@ -90,6 +90,30 @@ class LocalModelTest(unittest.TestCase):
                     self.model(server.base_url).complete([{"role": "user", "content": "secret"}])
         self.assertEqual([], elsewhere.requests)
 
+    def test_a_malformed_reply_is_a_model_error_that_never_quotes_the_server(self):
+        import socket
+        import threading
+        sentinel = "SERVER-SENTINEL-9d41"
+        for raw in (f"{sentinel} garbage\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"choi"):
+            listener = socket.socket()
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+
+            def serve():
+                conn, _ = listener.accept()
+                conn.recv(65536)
+                conn.sendall(raw.encode("ascii"))
+                conn.close()
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            url = f"http://127.0.0.1:{listener.getsockname()[1]}/v1"
+            with self.assertRaises(ModelError) as caught:
+                self.model(url, timeout=5).complete([])
+            thread.join(5)
+            listener.close()
+            self.assertNotIn(sentinel, str(caught.exception))
+
     def test_an_error_status_is_a_model_error_and_a_closed_port_is_unavailable(self):
         with FakeModelServer(status=500) as server:
             with self.assertRaisesRegex(ModelError, "HTTP 500"):

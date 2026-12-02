@@ -10,6 +10,7 @@ exception type, never a body.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import socket
@@ -70,6 +71,12 @@ class LocalModel:
             raise ModelError(f"HTTP {exc.code}") from None
         except (urllib.error.URLError, socket.timeout, ConnectionError) as exc:
             raise ModelUnavailable(type(getattr(exc, "reason", exc)).__name__) from None
+        except http.client.HTTPException as exc:
+            # A malformed status line or a cut-off body. The message may quote what the server sent, so only
+            # the type is kept.
+            raise ModelError(type(exc).__name__) from None
+        except OSError as exc:
+            raise ModelUnavailable(type(exc).__name__) from None
         except (ValueError, UnicodeDecodeError):
             raise ModelError("the reply is not JSON") from None
         try:

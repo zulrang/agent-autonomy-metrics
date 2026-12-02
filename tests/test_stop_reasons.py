@@ -124,6 +124,19 @@ class TreeStopsTest(unittest.TestCase):
         self.assertEqual(sorted(stops, key=lambda s: (s.ended_at, s.tree_key), reverse=True), stops)
 
 
+    @given(TREES, st.data())
+    def test_an_excluded_label_on_any_joined_record_excludes_the_tree(self, specs, data):
+        rows = [r for i, spec in enumerate(specs) for r in _tree(i, *spec[:7])]
+        if not rows:
+            return
+        target = data.draw(st.sampled_from(rows))
+        marked = [r if r is not target else SessionRow(*[getattr(r, f) for f in (
+            "key", "tree_key", "host_label", "source", "source_label", "native_id", "parent_key", "ended_at",
+            "assignment_responder")], contributing_labels=(r.source_label, "household")) for r in rows]
+        stops = tree_stops(marked, "central-a", {"household"}, set(), SETTLED)
+        self.assertNotIn(target.tree_key, {s.tree_key for s in stops})
+
+
 class EvalSetTest(unittest.TestCase):
     def test_the_eval_set_covers_every_class_at_least_twice(self):
         cases = load_eval_set(EVAL_SET)

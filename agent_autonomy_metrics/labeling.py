@@ -83,10 +83,11 @@ def session_rows(db_path: Path) -> List[SessionRow]:
     db = sqlite3.connect(readonly_uri(db_path), uri=True)
     try:
         rows = db.execute("SELECT session_key, tree_key, host_label, source, source_label, native_id, parent_key, "
-                          "ended_at, assignment_responder FROM sessions").fetchall()
+                          "ended_at, assignment_responder, contributing_source_labels FROM sessions").fetchall()
     finally:
         db.close()
-    return [SessionRow(r[0], r[1], r[2], r[3], r[4], r[5], r[6], parse_time(r[7]), r[8]) for r in rows]
+    return [SessionRow(r[0], r[1], r[2], r[3], r[4], r[5], r[6], parse_time(r[7]), r[8], tuple(json.loads(r[9])))
+            for r in rows]
 
 
 def _local_source(config: Config, stop: TreeStop) -> Optional[SourceConfig]:

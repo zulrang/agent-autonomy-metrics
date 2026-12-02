@@ -115,6 +115,8 @@ class SessionRow:
     parent_key: Optional[str]
     ended_at: datetime
     assignment_responder: Optional[str]
+    # Every contributing record's label: a T3 Code thread joined to a transcript keeps its own label here.
+    contributing_labels: Tuple[Optional[str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -132,7 +134,7 @@ def tree_stops(rows: Iterable[SessionRow], host_label: str, excluded_labels: Col
                labeled: Set[str], settled_before: datetime) -> List[TreeStop]:
     """Trees to label, newest stop first. A tree qualifies when a human assigned its root, it was
     collected on this host (its text is here), none of its Sessions comes from an excluded source
-    label, it has no label for this LABELER_VERSION, and nothing in it ended after `settled_before`."""
+    label (of any record joined into it), it has no label for this LABELER_VERSION, and nothing in it ended after `settled_before`."""
     trees: Dict[str, List[SessionRow]] = {}
     for row in rows:
         trees.setdefault(row.tree_key, []).append(row)
@@ -141,7 +143,8 @@ def tree_stops(rows: Iterable[SessionRow], host_label: str, excluded_labels: Col
         root = next((r for r in members if r.key == tree_key), None)
         if root is None or root.assignment_responder != "human" or root.host_label != host_label:
             continue
-        if tree_key in labeled or any(r.source_label in excluded_labels for r in members):
+        if tree_key in labeled or any(label in excluded_labels for r in members
+                                                for label in (r.source_label, *r.contributing_labels)):
             continue
         if max(r.ended_at for r in members) >= settled_before:
             continue
