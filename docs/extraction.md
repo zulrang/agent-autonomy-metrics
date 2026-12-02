@@ -61,7 +61,7 @@ Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scri
 | `compaction` turn item | One more segment (ADR-0023). |
 | `run_interrupt_request` turn item (time from its payload `createdAt`, else the item's `updated_at`) | An `interrupt`. `message` starting `Stopped by user` → `human`, `Stopped by an agent` → `orchestrator`, anything else `unknown`. Other `run_interrupt_*` items repeat a request and are skipped. After a join these are the Session's interrupts, because T3 Code supplies the inputs. |
 | Last assistant message after the final input, when the classifier says it asks | An unanswered plain-text Ask. Joined to a transcript, the transcript's plain-text asks win. |
-| Runtime request `kind: user_input` | A structured Ask at `created_at`, answered at `resolved_at` when `status` is `resolved`, plus an `answer` Intervention. The hash covers `questions` (text and option labels) if the payload has them, else the sorted answer keys (the question IDs). The answer text is never read. |
+| Runtime request `kind: user_input` | A structured Ask at `created_at`, answered at `resolved_at` when `status` is `resolved`, plus an `answer` Intervention. The hash covers `questions` (text and option labels) if the payload has them, else the sorted answer keys (the question IDs). When there are no answer keys, or all of them are generic (`q<n>`, `q<n>_other`), the Ask has no hash and length 0 (ADR-0044). The answer text is never read. |
 | Runtime request `kind` `command`, `file-read`, `file-change`, `permission`, `mcp-elicitation`, `dynamic_tool_call` | A permission request, `tool` = the kind. A resolved `decision` of `accept`, `acceptForSession`, `acceptAlways` → approved, `decline` → denied; `cancel`, or any request not resolved → unknown. `auth_refresh` and other kinds are skipped. |
 | Responder of a runtime request | `unknown`: the row has no field saying who resolved it. After a join the transcript's `permissionDecision.source` supplies the permission responder. |
 | `provider_turns` rows | Turns, `started_at` → `completed_at` (a turn with no start is skipped; no end means a zero-length turn). Tool calls = the turn's `command_execution`, `file_change`, `file_search`, `web_search` and `dynamic_tool` items. |
@@ -70,7 +70,7 @@ Fixtures: `tests/fixtures/t3_code/basic.sql` and `older_migration.sql` (SQL scri
 | Thread `payload.branch` | The branch hash. |
 | Project `workspace_root`, else thread `payload.worktreePath` | The repository identity, via `cwd` (ADR-0029). T3 stores no git remote. Never written raw. |
 
-Unverified against a real database: that `user_input` request payloads carry `questions`; the `answers` shape; that Codex, Cursor and other drivers' `nativeId` equals their transcript's ID; whether `user_message` items appear for answers to a `user_input` request (assumed not). Checked on a real host: no field says who resolved a runtime request.
+Unverified against a real database: that `user_input` request payloads carry `questions`; that Codex, Cursor and other drivers' `nativeId` equals their transcript's ID; whether `user_message` items appear for answers to a `user_input` request (assumed not). Checked on a real host: no field says who resolved a runtime request, and `answers` is keyed by question ID, generic (`q1`, `q1_other`) for some drivers.
 
 ## Codex
 

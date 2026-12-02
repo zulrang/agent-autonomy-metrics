@@ -11,8 +11,9 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, Optional, Tuple, Union
 
-SCHEMA_VERSION = 1
-KNOWN_SCHEMA_VERSIONS = frozenset({1})
+SCHEMA_VERSION = 2
+# Version 2 lets a structured ask have no text hash (ADR-0044).
+KNOWN_SCHEMA_VERSIONS = frozenset({1, 2})
 
 HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -175,7 +176,7 @@ class Ask:
 
     at: datetime
     ask_type: AskType
-    text_hash: str
+    text_hash: Optional[str]  # None: the ask carried no question text to hash (ADR-0044)
     length: int
     classifier_version: Optional[int]
     responder: Responder
@@ -184,7 +185,11 @@ class Ask:
     def __post_init__(self) -> None:
         _utc(self.at, "ask.at")
         _opt_utc(self.answered_at, "ask.answered_at")
-        _require(KEYED_HASH_RE.match(self.text_hash) is not None, "ask.text_hash must be a keyed hash")
+        if self.text_hash is None:
+            _require(self.ask_type is AskType.STRUCTURED and self.length == 0,
+                     "only a structured ask with no text may lack a text hash")
+        else:
+            _require(KEYED_HASH_RE.match(self.text_hash) is not None, "ask.text_hash must be a keyed hash")
         _non_negative(self.length, "ask.length")
         _require((self.ask_type is AskType.PLAIN_TEXT) == (self.classifier_version is not None),
                  "plain-text asks, and only they, carry a classifier version")

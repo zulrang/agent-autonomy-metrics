@@ -281,7 +281,11 @@ def decode(data: Dict[str, Any]) -> Record:
     kind = data.get("record")
     if kind not in _DECODERS:
         raise ValueError(f"unknown record type {kind!r}")
-    return _DECODERS[kind](data)
+    record = _DECODERS[kind](data)
+    if version == 1 and isinstance(record, SessionRecord) and any(
+            isinstance(e, Ask) and e.text_hash is None for e in record.events):
+        raise ValueError("schema_version 1 has no ask without a text hash")
+    return record
 
 
 def encode_all(records: List[Record]) -> List[Dict[str, Any]]:

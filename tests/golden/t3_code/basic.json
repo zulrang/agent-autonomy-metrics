@@ -60,7 +60,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 1,
   "source": "t3_code",
   "source_label": null,
@@ -178,7 +178,7 @@
   "repository": "h:353ed41cda72e588",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 2,
   "source": "t3_code",
   "source_label": null,
@@ -247,7 +247,7 @@
   "repository": "h:353ed41cda72e588",
   "role": "delegate",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 1,
   "source": "t3_code",
   "source_label": null,
@@ -305,6 +305,22 @@
     "intervention": "follow_up",
     "kind": "intervention",
     "responder": "human"
+   },
+   {
+    "answered_at": "2026-11-21T12:26:00.000Z",
+    "ask_type": "structured",
+    "at": "2026-11-21T12:25:00.000Z",
+    "classifier_version": null,
+    "kind": "ask",
+    "length": 0,
+    "responder": "unknown",
+    "text_hash": null
+   },
+   {
+    "at": "2026-11-21T12:26:00.000Z",
+    "intervention": "answer",
+    "kind": "intervention",
+    "responder": "unknown"
    }
   ],
   "gh_posts": [],
@@ -318,16 +334,19 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 1,
   "source": "t3_code",
   "source_label": null,
   "started_at": "2026-11-21T12:00:00.000Z",
   "summary": {
    "active_seconds": 0,
-   "asks": {},
+   "asks": {
+    "structured.unknown": 1
+   },
    "assignment_responder": "human",
    "interventions": {
+    "answer.unknown": 1,
     "follow_up.human": 1,
     "interrupt.human": 1,
     "interrupt.orchestrator": 1
@@ -375,7 +394,7 @@
   "repository": "h:353ed41cda72e588",
   "role": "subagent",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 1,
   "source": "t3_code",
   "source_label": null,
@@ -440,7 +459,7 @@
   "repository": "h:353ed41cda72e588",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 1,
+  "schema_version": 2,
   "segments": 1,
   "source": "t3_code",
   "source_label": null,
