@@ -186,7 +186,11 @@
    "active_seconds": 0,
    "asks": {},
    "assignment_responder": "human",
-   "interventions": {},
+   "interventions": {
+    "follow_up.human": 1,
+    "interrupt.human": 1,
+    "interrupt.orchestrator": 1
+   },
    "permission_requests": {},
    "tool_calls": 0,
    "turns": 0

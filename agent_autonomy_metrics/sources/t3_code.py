@@ -44,6 +44,12 @@ TOOL_ITEM_TYPES = ("command_execution", "file_change", "file_search", "web_searc
 APPROVAL_KINDS = frozenset({"command", "file-read", "file-change", "permission", "mcp-elicitation",
                             "dynamic_tool_call"})
 _CREATED_BY = {"user": Responder.HUMAN, "agent": Responder.ORCHESTRATOR, "system": Responder.AUTOMATED}
+# `creationSource` when `createdBy` is missing: a person's client, or an agent's tool call.
+_CREATION_SOURCE = {"web": Responder.HUMAN, "mobile": Responder.HUMAN, "mcp": Responder.ORCHESTRATOR,
+                    "provider": Responder.ORCHESTRATOR}
+INTERRUPT_ITEM = "run_interrupt_request"
+# The start of a run_interrupt_request `message`: who stopped the run.
+_INTERRUPTED_BY = (("Stopped by user", Responder.HUMAN), ("Stopped by an agent", Responder.ORCHESTRATOR))
 
 
 def _dict(value: Any) -> Dict[str, Any]:
@@ -63,10 +69,20 @@ def _count(value: Any) -> int:
 
 
 def input_responder(payload: Dict[str, Any]) -> Responder:
-    """Who supplied a user message (ADR-0010): a schedule, else `createdBy`, else unknown."""
+    """Who supplied a user message (ADR-0010): a schedule, else `createdBy`, else `creationSource`."""
     if payload.get("scheduledTaskId"):
         return Responder.AUTOMATED
-    return _CREATED_BY.get(payload.get("createdBy"), Responder.UNKNOWN)
+    if payload.get("createdBy") in _CREATED_BY:
+        return _CREATED_BY[payload["createdBy"]]
+    return _CREATION_SOURCE.get(payload.get("creationSource"), Responder.UNKNOWN)
+
+
+def interrupter(message: Any) -> Responder:
+    if isinstance(message, str):
+        for prefix, responder in _INTERRUPTED_BY:
+            if message.startswith(prefix):
+                return responder
+    return Responder.UNKNOWN
 
 
 def permission_outcome(status: Any, decision: Any) -> PermissionOutcome:
@@ -165,11 +181,14 @@ def _plain_ask(said: _Said, salt: Hasher, responder: Responder, answered_at: Opt
                PLAIN_TEXT_ASK_VERSION, responder, answered_at)
 
 
-def conversation_events(inputs: List[_Input], said: List[_Said], salt: Hasher) -> List[Event]:
+def conversation_events(inputs: List[_Input], said: List[_Said], interrupts: List[datetime],
+                        salt: Hasher) -> List[Event]:
     """Assignment, interventions and plain-text asks from the thread's user and assistant messages.
 
     The first input is the Assignment. A `steer` is a steer. Any other later input answers the
-    assistant's last message since the previous input when that message asks, else follows up.
+    assistant's last message since the previous input when that message asks, else follows up. An
+    interrupt after that message means the run was stopped instead: the ask stays unanswered and the
+    input follows up, as in `sessions._answered_by_next_input`.
     """
     events: List[Event] = []
     previous: Optional[datetime] = None
@@ -180,10 +199,14 @@ def conversation_events(inputs: List[_Input], said: List[_Said], salt: Hasher) -
             events.append(Intervention(item.at, InterventionKind.STEER, item.responder))
         else:
             last = next((s for s in reversed(said) if previous < s.at < item.at), None)  # type: ignore[operator]
-            ask = _plain_ask(last, salt, item.responder, item.at) if last else None
+            stopped = last is not None and any(last.at <= t <= item.at for t in interrupts)
+            ask = None
+            if last is not None:
+                ask = (_plain_ask(last, salt, Responder.UNKNOWN, None) if stopped
+                       else _plain_ask(last, salt, item.responder, item.at))
             if ask is not None:
                 events.append(ask)
-            kind = InterventionKind.ANSWER if ask is not None else InterventionKind.FOLLOW_UP
+            kind = InterventionKind.ANSWER if ask is not None and not stopped else InterventionKind.FOLLOW_UP
             events.append(Intervention(item.at, kind, item.responder))
         previous = item.at
     if previous is not None and said and said[-1].at > previous:
@@ -215,6 +238,20 @@ def request_events(requests: List[Dict[str, Any]], salt: Hasher) -> List[Event]:
         elif kind in APPROVAL_KINDS:
             outcome = permission_outcome(status, payload.get("decision"))
             events.append(PermissionRequest(at, str(kind), outcome, Responder.UNKNOWN, resolved))
+    return events
+
+
+def interrupt_events(items: List[Dict[str, Any]]) -> List[Event]:
+    """A `run_interrupt_request` turn item is someone stopping the run. Its result item repeats it, so
+    only requests are read."""
+    events: List[Event] = []
+    for row in items:
+        if row.get("type") != INTERRUPT_ITEM:
+            continue
+        payload = _payload(row)
+        at = to_utc(payload.get("createdAt")) or to_utc(row.get("updated_at"))
+        if at is not None:
+            events.append(Intervention(at, InterventionKind.INTERRUPT, interrupter(payload.get("message"))))
     return events
 
 
@@ -303,7 +340,9 @@ def _read_thread(conn: sqlite3.Connection, row: Dict[str, Any], workspaces: Dict
             key = str(item["provider_turn_id"])
             tool_counts[key] = tool_counts.get(key, 0) + 1
     turns, tokens = _turns(turn_rows, tool_counts)
-    events = conversation_events(inputs, said, ctx.salt) + request_events(requests, ctx.salt)
+    interrupts = interrupt_events(items)
+    events = sorted(conversation_events(inputs, said, [e.at for e in interrupts], ctx.salt)
+                    + request_events(requests, ctx.salt) + interrupts, key=lambda e: e.at)
 
     created = _when(row, "created_at", payload, "createdAt")
     times = [t for t in [created, _when(row, "updated_at", payload, "updatedAt"),
