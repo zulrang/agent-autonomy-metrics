@@ -156,5 +156,52 @@
    "output": 0
   },
   "turns": []
+ },
+ {
+  "branch_hash": null,
+  "collected_at": "2026-11-29T04:00:00.000Z",
+  "commit_shas": [],
+  "continues": null,
+  "cost_usd": null,
+  "end_reason": null,
+  "ended_at": "2026-11-22T14:02:05.000Z",
+  "errors": 0,
+  "events": [],
+  "gh_posts": [],
+  "host_label": "workstation-a",
+  "native_id": "s-t3-2",
+  "parent": null,
+  "pr_refs": [],
+  "privacy_level": "counts-only",
+  "provider_ref": null,
+  "record": "session",
+  "repository": "h:68aef8e5a05004fa",
+  "role": "root",
+  "salt_epoch": "099b2e66",
+  "schema_version": 2,
+  "segments": 1,
+  "source": "claude_code",
+  "source_label": null,
+  "started_at": "2026-11-22T14:00:00.000Z",
+  "summary": {
+   "active_seconds": 65.0,
+   "asks": {
+    "structured.human": 1
+   },
+   "assignment_responder": "unknown",
+   "interventions": {
+    "answer.human": 1
+   },
+   "permission_requests": {},
+   "tool_calls": 1,
+   "turns": 2
+  },
+  "tokens": {
+   "cache_read": 0,
+   "cache_write": 0,
+   "input": 0,
+   "output": 0
+  },
+  "turns": []
  }
 ]
