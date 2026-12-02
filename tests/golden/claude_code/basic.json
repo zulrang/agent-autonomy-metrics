@@ -25,6 +25,22 @@
     "tool": "Bash"
    },
    {
+    "at": "2026-11-20T09:00:10.000Z",
+    "decided_at": null,
+    "kind": "permission_request",
+    "outcome": "denied",
+    "responder": "automated",
+    "tool": "Bash"
+   },
+   {
+    "at": "2026-11-20T09:00:12.000Z",
+    "decided_at": null,
+    "kind": "permission_request",
+    "outcome": "denied",
+    "responder": "unknown",
+    "tool": "Bash"
+   },
+   {
     "answered_at": "2026-11-20T09:05:00.000Z",
     "ask_type": "plain_text",
     "at": "2026-11-20T09:00:20.000Z",
@@ -140,9 +156,11 @@
    "permission_requests": {
     "approved.automated": 1,
     "approved.human": 1,
-    "denied.human": 1
+    "denied.automated": 1,
+    "denied.human": 1,
+    "denied.unknown": 1
    },
-   "tool_calls": 5,
+   "tool_calls": 7,
    "turns": 5
   },
   "tokens": {
@@ -157,7 +175,7 @@
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:01.000Z",
-    "tool_calls": 1
+    "tool_calls": 3
    },
    {
     "ended_at": "2026-11-20T09:05:10.000Z",

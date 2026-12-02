@@ -30,8 +30,8 @@ Fixture: `tests/fixtures/claude_code/basic/`. Golden: `tests/golden/claude_code/
 | Prompt text starting `[Request interrupted by user` | An `interrupt`. The responder is `human` in the CLI and `unknown` under T3. |
 | Prompt responder | From `origin.kind` (`human`, `peer` → `orchestrator`, `task-notification` → `automated`), else `turnOrigin` (`human`, `peer` → `orchestrator`, `scheduled` and `task_notification` → `automated`), else `promptSource` (`typed` and `suggestion_accepted` → `human`, `system` → `automated`). `sdk` and anything else is `unknown`. |
 | `AskUserQuestion` tool call | A structured Ask. Its tool result is the answer, `human` in the CLI and `unknown` under T3. An ask still waiting when the transcript ends is kept, unanswered. |
-| `permissionDecision` on a tool result line | A permission request: `decision` `allow` → approved, `deny` → denied. `source` `config` → `automated`, `user_*` → `human`. The decision time is unknown, because the result line is written when the tool finishes, not when the decision was made. |
-| `toolUseResult.toolDenialKind` with no `permissionDecision` | A denied permission request, `human` when the kind names the user. |
+| `permissionDecision` on a tool result line | A permission request: `decision` `allow` → approved, `deny` → denied. `source` `config` → `automated`; `user_temporary`, `user_permanent`, `user_reject`, `user_abort` → `human`; anything else `unknown`. The decision time is unknown, because the result line is written when the tool finishes, not when the decision was made. |
+| `toolDenialKind` with no `permissionDecision` | A denied permission request. Read from the line's top level (there `toolUseResult` is often a plain string), else from `toolUseResult` when that is an object. `permission-rule` → `automated`; `user_reject`, `user_abort` → `human`; `automode-blocked` (auto mode's model classifier) and anything else → `unknown`. |
 | `message.usage` | Tokens, counted once per `message.id` because streamed parts repeat it. |
 | `costUSD` | Summed into the Session's cost. |
 | `isApiErrorMessage: true` | One error. |

@@ -47,7 +47,7 @@ Facts about each source's on-disk format that shape the collector. These describ
 
 - One JSON object per line. Every line carries `gitBranch` and `entrypoint` (`t3-code` or `cli`).
 - User lines may carry `promptSource` (seen: `sdk`, `typed`, `system`, `suggestion_accepted`), `turnOrigin` (seen: `sdk`, `task_notification`, `scheduled`, `peer`, `human`) and `origin.kind` (seen: `human`, `peer`, `task-notification`). Under T3 every prompt arrives as `sdk`. These fields are undocumented and recent, so a missing field means unknown. `isMeta: true` marks injected meta lines.
-- Permission outcomes appear as `permissionDecision {decision, source, reasonType, grantScope?}`. Seen sources: `config` (a rule or permission mode auto-accepted the request) and `user_temporary` (a human grant). Denials show in tool results as `toolUseResult.toolDenialKind`, together with the `[Request interrupted by user` text.
+- Permission outcomes appear as `permissionDecision {decision, source, reasonType, grantScope?}`. Seen sources: `config` (a rule or permission mode auto-accepted the request), `user_temporary` (a human grant), `user_reject` and `user_abort`. Denials carry `toolDenialKind` on the line's top level (seen: `permission-rule`, `automode-blocked`), where `toolUseResult` is a plain string. A person's denial also shows the `[Request interrupted by user` text.
 - Sidechain/subagent transcripts, compaction boundaries, and cost and duration fields are present.
 - Fully backfillable.
 

@@ -18,5 +18,5 @@ The message that starts a Session tree is its **Assignment**, not an **Intervent
 
 - **T3-driven sessions**: T3 Code's `createdBy` and `inputIntent`. Under T3, every prompt in the Claude Code transcript arrives as `sdk`, so the transcript cannot tell who spoke.
 - **Direct Claude Code sessions**: `promptSource`, `turnOrigin` and `origin.kind`. `isMeta` lines are injected lines, not inputs.
-- **Claude Code permission decisions**: `permissionDecision.source`. `config` maps to `automated` and `user_*` maps to `human`.
+- **Claude Code permission decisions**: `permissionDecision.source`. `config` maps to `automated` and `user_*` maps to `human` (the values seen are listed in `docs/extraction.md`; an unlisted value is `unknown`).
 - **Missing or unrecognized fields** map to `unknown`. Several of these fields are undocumented and may change.

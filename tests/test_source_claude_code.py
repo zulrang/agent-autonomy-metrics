@@ -83,6 +83,8 @@ class ClaudeCodeExtractionTest(unittest.TestCase):
     def test_permission_decisions_and_denials(self):
         got = [(p.tool, p.outcome, p.responder) for p in self.kinds(self.s, PermissionRequest)]
         self.assertEqual([("Bash", PermissionOutcome.APPROVED, Responder.AUTOMATED),
+                          ("Bash", PermissionOutcome.DENIED, Responder.AUTOMATED),  # permission-rule, top level
+                          ("Bash", PermissionOutcome.DENIED, Responder.UNKNOWN),    # automode-blocked
                           ("Bash", PermissionOutcome.APPROVED, Responder.HUMAN),
                           ("Bash", PermissionOutcome.DENIED, Responder.HUMAN)], got)
 
@@ -112,7 +114,7 @@ class ClaudeCodeExtractionTest(unittest.TestCase):
     def test_turns_exclude_waits_for_the_human(self):
         first = self.s.turns[0]
         self.assertEqual((datetime(2026, 11, 20, 9, 0, 1, tzinfo=timezone.utc),
-                          datetime(2026, 11, 20, 9, 0, 20, tzinfo=timezone.utc), 1),
+                          datetime(2026, 11, 20, 9, 0, 20, tzinfo=timezone.utc), 3),
                          (first.started_at, first.ended_at, first.tool_calls))
 
 
@@ -178,6 +180,43 @@ class ClaudeCodeRobustnessTest(TempDirTestCase):
         record.setUpClass()
         self.assertTrue(all(p.decided_at is None for p in record.s.events if isinstance(p, PermissionRequest)))
 
+
+DECISION_SOURCES = {"config": Responder.AUTOMATED, "user_temporary": Responder.HUMAN,
+                    "user_permanent": Responder.HUMAN, "user_reject": Responder.HUMAN,
+                    "user_abort": Responder.HUMAN}
+DENIAL_KINDS = {"permission-rule": Responder.AUTOMATED, "automode-blocked": Responder.UNKNOWN,
+                "user_reject": Responder.HUMAN, "user_abort": Responder.HUMAN}
+
+
+class PermissionEvidenceTest(TempDirTestCase):
+    @given(st.none() | st.sampled_from(sorted(DECISION_SOURCES)) | st.text(max_size=12),
+           st.none() | st.sampled_from(sorted(DENIAL_KINDS)) | st.text(min_size=1, max_size=12),
+           st.sampled_from(["top", "dict", "string"]))
+    def test_a_tool_result_line_is_one_permission_request_with_the_responder_its_fields_name(
+            self, source, denial, placement):
+        extra = {}
+        if source is not None:
+            extra["permissionDecision"] = {"decision": "allow", "source": source}
+        if denial is not None and placement == "top":
+            extra.update(toolDenialKind=denial, toolUseResult="Error: denied.")
+        elif denial is not None and placement == "dict":
+            extra["toolUseResult"] = {"toolDenialKind": denial}
+        elif denial is not None:
+            extra["toolUseResult"] = denial  # a plain string result says nothing about a denial
+        path = _write(self.tmp / "s-x.jsonl", [
+            _line("user", 0, "start", promptSource="typed"),
+            _line("assistant", 1, [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "x"}}]),
+            _line("user", 2, [{"type": "tool_result", "tool_use_id": "t1", "content": "out"}], **extra),
+        ])
+        got = [(p.outcome, p.responder) for p in claude_code.read_transcript(path, FIXED_SALT).events
+               if isinstance(p, PermissionRequest)]
+        if source is not None:
+            expected = [(PermissionOutcome.APPROVED, DECISION_SOURCES.get(source, Responder.UNKNOWN))]
+        elif denial is not None and placement != "string":
+            expected = [(PermissionOutcome.DENIED, DENIAL_KINDS.get(denial, Responder.UNKNOWN))]
+        else:
+            expected = []
+        self.assertEqual(expected, got)
 
 class ReadonlyUriTest(unittest.TestCase):
     def test_special_characters_in_paths_are_quoted(self):
