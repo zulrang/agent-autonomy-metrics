@@ -138,6 +138,7 @@
    "turns": 1
   }
  ],
+ "stop_labels": [],
  "turns": [
   {
    "ended_at": "2026-11-01T09:19:00.000Z",

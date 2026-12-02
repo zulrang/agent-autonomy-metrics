@@ -31,6 +31,28 @@ For example, a coordinating agent that opens each brief with "You're working on 
 
 Pick phrases a person wouldn't type at the start of a message, because a person's message that starts with one is counted as the orchestrator's.
 
+### Stop-reason labels (central host, optional)
+
+The `labeling` block turns on `label` (ADR-0045). It is off by default and only the central host may enable it. Session text goes only to a model served on this machine; the endpoint must be `localhost` or a loopback address, and the tool ignores proxy settings and refuses redirects.
+
+```json
+"labeling": {
+  "enabled": true,
+  "endpoint": "http://127.0.0.1:11434/v1",
+  "model": "qwen3:4b",
+  "exclude_source_labels": ["household"],
+  "max_trees_per_run": 25,
+  "timeout_seconds": 300
+}
+```
+
+- `endpoint`: the base URL of an OpenAI-compatible server (Ollama: `http://127.0.0.1:11434/v1`; llama.cpp server: `http://127.0.0.1:8080/v1`). `label` posts to `<endpoint>/chat/completions`.
+- `model`: the model name the server knows. Default `qwen3:4b`.
+- `exclude_source_labels`: source labels (the `label` of a `sources` entry) whose Session trees are never read or labeled.
+- `max_trees_per_run`: model calls per `label` run. Default 25. `timeout_seconds`: per call, default 300.
+
+Run `label-eval` first and read its per-class accuracy. Labels are stored in `<state_dir>/labels.sqlite`; delete that file to relabel everything, for example after changing the model.
+
 ## Shared salt (member hosts)
 
 All non-isolated hosts share one hashing salt (ADR-0035).
@@ -56,6 +78,8 @@ All commands take `--config PATH`.
 | `explain <hash>` | Prints the ask text behind a hash from the report. It reads only this host's own sources with this host's salt, and prints to the terminal only (ADR-0028). |
 | `status` | Shows the host kind, the salt, and whether the central pull is keeping up. Exits non-zero if the salt is missing or the pull is stale. |
 | `print-schedule` | Prints the daily schedule snippet for this host. |
+| `label` | Central host only, after `merge`, and only when `labeling.enabled` is set. Labels why human-assigned Session trees stopped, with a model on this machine, and stores only the labels (ADR-0045). Prints counts only. Not part of `run-daily`; schedule it yourself after the daily run if you want it daily. |
+| `label-eval` | Scores the configured model on the synthetic stop-reason set and prints accuracy per class. Sends only the synthetic cases. `--cases PATH` picks another set. |
 | `run-daily` | What the schedule runs: `collect` on a member host, `collect`, `merge` and `report` on an isolated host, and `collect`, `pull`, `merge` and `report` on the central host. |
 
 ## Codex

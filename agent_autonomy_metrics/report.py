@@ -46,7 +46,11 @@ ITEMS: Tuple[Item, ...] = (
     Item(9, "Cost and tokens per Session tree", "What does a piece of work cost?", "cost_usd.per_tree",
          "USD per tree"),
     Item(10, "Errors and end reasons", "How do sessions fail or end?", "errors", "errors"),
+    # Shown only when labels exist: stop reasons come from the opt-in `label` command (ADR-0045).
+    Item(11, "Why Session trees stop", "Why did human-assigned Session trees stop? Labels from a model on the "
+         "central host; n is the number of labeled trees.", "labeled", "trees labeled"),
 )
+OPTIONAL_ITEMS = (11,)
 
 
 def _fmt(value: Optional[float]) -> str:
@@ -74,6 +78,8 @@ def text_summary(report: Report) -> str:
     coverage = "no expected sources" if report.coverage is None else f"{report.coverage:.0%}"
     lines.append(f"coverage: {coverage}")
     for item in ITEMS:
+        if item.number in OPTIONAL_ITEMS and not _rows(report, item.number, "all"):
+            continue
         if item.number == 6:
             lines.append(f"{item.number:>2}. {item.title}: {len(report.recurring)} recurring, "
                          f"{report.repeat_asks} repeat asks")
@@ -166,6 +172,17 @@ def _recurring(report: Report) -> str:
     return note + _table(["ask hash", "repository", "Session trees", "asks", "epoch"], body)
 
 
+def _stop_reasons_by_source(report: Report) -> str:
+    weeks = report.window.weeks()
+    rows = _rows(report, 11, "source")
+    values = {(r.group, r.measure, r.week): r.value for r in rows}
+    keys = sorted({(r.group, r.measure) for r in rows}, key=lambda k: (k[0], k[1] != "labeled", k[1]))
+    body = [[g, "n" if m == "labeled" else m[len("stop."):]] + [_fmt(values.get((g, m, w))) for w in weeks]
+            for g, m in keys]
+    return ("<p class=\"meta\">Stop reasons by source</p>"
+            + _table(["source", "reason"] + [f"{w:%b %d}" for w in weeks], body))
+
+
 def render_html(report: Report, split_by: str = "host") -> str:
     coverage = "no expected sources" if report.coverage is None else f"{report.coverage:.0%}"
     out = ["<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
@@ -175,6 +192,8 @@ def render_html(report: Report, split_by: str = "host") -> str:
            f"<p class=\"meta\">{report.window.start} to {report.window.end}, by week. "
            f"Coverage of expected hosts and sources: {coverage}.</p>"]
     for item in ITEMS:
+        if item.number in OPTIONAL_ITEMS and not _rows(report, item.number, "all"):
+            continue
         out.append(f"<h2>{item.number}. {html.escape(item.title)}</h2>")
         out.append(f"<p class=\"q\">{html.escape(item.question)}</p>")
         if item.number == 6:
@@ -182,6 +201,9 @@ def render_html(report: Report, split_by: str = "host") -> str:
             continue
         out.append(_chart(_series(report, item.number, item.headline), f"{item.title}: {item.unit}"))
         out.append(_weekly_table(report, item.number))
+        if item.number == 11:
+            out.append(_stop_reasons_by_source(report))
+            continue
         if split_by != "all":
             out.append(_split_table(report, item, split_by))
     out.append("</body></html>\n")

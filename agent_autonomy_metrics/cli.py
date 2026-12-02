@@ -11,6 +11,8 @@ from .batch import BatchError, batch_files, review_batches
 from .collect import SourceReader, run_collect, stale_pull_warning, stderr_log
 from .config import Config, ConfigError, HostKind, default_config_path, load_config
 from .explain import explain
+from .labeling import EVAL_SET, ConversationReader, labels_path, load_eval_set, run_eval, run_labeling
+from .local_model import LocalModel, ModelUnavailable
 from .merge import merge
 from .metrics import build_report, load_store
 from .model import SourceKind
@@ -33,6 +35,14 @@ READERS: Dict[SourceKind, SourceReader] = {
 }
 
 
+# Sources whose text `label` can read back for a stop (ADR-0045). The others' trees are skipped.
+CONVERSATIONS: Dict[SourceKind, ConversationReader] = {
+    SourceKind.CLAUDE_CODE: claude_code.conversation,
+    SourceKind.CODEX: codex.conversation,
+    SourceKind.HERMES: hermes.conversation,
+}
+
+
 def default_db(config: Config) -> Path:
     return config.state_dir / DB_NAME
 
@@ -48,7 +58,7 @@ def cmd_collect(config: Config, args: argparse.Namespace) -> int:
 
 def cmd_merge(config: Config, args: argparse.Namespace) -> int:
     db = Path(args.db) if args.db else default_db(config)
-    sessions = merge(config.destination_dir, db)
+    sessions = merge(config.destination_dir, db, labels_path(config))
     print(f"merged {len(sessions)} sessions into {db}")
     return 0
 
@@ -118,6 +128,41 @@ def cmd_explain(config: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_label(config: Config, args: argparse.Namespace) -> int:
+    if config.host_kind is not HostKind.CENTRAL:
+        print("label: only the central host labels stop reasons (ADR-0045)", file=sys.stderr)
+        return 2
+    if not config.labeling.enabled:
+        print("label: labeling is off; set labeling.enabled to true in the config (ADR-0045)", file=sys.stderr)
+        return 2
+    db = Path(args.db) if args.db else default_db(config)
+    if not db.exists():
+        print(f"label: no merged store at {db}; run `merge` first", file=sys.stderr)
+        return 2
+    model = LocalModel(config.labeling)
+    run = run_labeling(config, db, CONVERSATIONS, model.complete, datetime.now(timezone.utc), stderr_log)
+    for line in run.lines():
+        print(line)
+    return 1 if run.stopped_early or run.model_errors else 0
+
+
+def cmd_label_eval(config: Config, args: argparse.Namespace) -> int:
+    cases_path = Path(args.cases) if args.cases else EVAL_SET
+    if not cases_path.is_file():
+        print(f"label-eval: no evaluation set at {cases_path}; pass --cases", file=sys.stderr)
+        return 2
+    model = LocalModel(config.labeling)
+    print(f"model {config.labeling.model} at {config.labeling.endpoint}, {cases_path.name}")
+    try:
+        result = run_eval(load_eval_set(cases_path), model.complete)
+    except ModelUnavailable as exc:
+        print(f"label-eval: model endpoint unavailable ({exc})", file=sys.stderr)
+        return 1
+    for line in result.lines():
+        print(line)
+    return 0
+
+
 def cmd_run_daily(config: Config, args: argparse.Namespace) -> int:
     status = cmd_collect(config, args)
     if config.host_kind is HostKind.CENTRAL:
@@ -137,6 +182,8 @@ COMMANDS = {
     "status": cmd_status,
     "report": cmd_report,
     "explain": cmd_explain,
+    "label": cmd_label,
+    "label-eval": cmd_label_eval,
 }
 
 
@@ -165,6 +212,10 @@ def build_parser() -> argparse.ArgumentParser:
     _report_options(report_p)
     explain_p = sub.add_parser("explain", help="print the ask text behind a hash, from this host's sources only")
     explain_p.add_argument("hash", help="an ask hash from the report")
+    label_p = sub.add_parser("label", help="central host: label why Session trees stopped, with a local model")
+    label_p.add_argument("--db", help="database path (default: <state_dir>/merged.sqlite)")
+    eval_p = sub.add_parser("label-eval", help="score the configured local model on the synthetic stop-reason set")
+    eval_p.add_argument("--cases", help=f"evaluation set (default: {EVAL_SET.name} in tests/fixtures/stop_reasons)")
     sub.add_parser("status", help="show salt, batches and whether the central pull is keeping up")
     daily = sub.add_parser("run-daily", help="the scheduled job: what this host does each day")
     _report_options(daily)

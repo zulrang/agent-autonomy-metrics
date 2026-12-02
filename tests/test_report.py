@@ -29,6 +29,7 @@ from agent_autonomy_metrics.model import (
 from agent_autonomy_metrics.report import metrics_csv, render_html, table_csv, text_summary, write_report
 from agent_autonomy_metrics.sessions import summarize
 from agent_autonomy_metrics.sources import claude_code, hermes
+from agent_autonomy_metrics.stop_reasons import LABELER_VERSION, StopReason
 from tests.helpers import FIXED_SALT, FIXTURES, TempDirTestCase, assert_golden
 from tests.strategies import session_records
 from tests.test_source_hermes import build_db
@@ -179,3 +180,47 @@ class EmptyTreeTest(TempDirTestCase):
         self.assertEqual(len(store.trees) - 2, self.totals(report, 1, "trees"))
         self.assertEqual(1, self.totals(report, 10, "end_reason.startup_orphan_reap"))
         self.assertEqual(1, self.totals(report, 10, "end_reason.cron_suppressed"))
+
+
+class StopReasonReportTest(TempDirTestCase):
+    """Item 11 (ADR-0045): shown only when labels exist, and its counts add up to the labeled trees."""
+
+    @settings(max_examples=15, deadline=None)
+    @given(st.lists(st.none() | st.sampled_from(list(StopReason)), min_size=4, max_size=4))
+    def test_stop_reasons_add_up_per_week_and_source(self, reasons):
+        import tempfile
+        from pathlib import Path
+
+        from agent_autonomy_metrics.label_store import StopLabel, save_label
+
+        with tempfile.TemporaryDirectory() as name:
+            self.tmp = Path(name)
+            config, db, _ = ReportGoldenTest.build(self)
+            store = load_store(db)
+            trees = sorted(store.trees)
+            labels = self.tmp / "labels.sqlite"
+            chosen = {}
+            for key, reason in zip(trees, reasons):
+                if reason is not None:
+                    chosen[key] = reason
+                    save_label(labels, StopLabel(key, LABELER_VERSION, reason, "test-model", NOW))
+            save_label(labels, StopLabel(trees[0], LABELER_VERSION + 1, StopReason.OTHER, "test-model", NOW))
+            merge(config.destination_dir, db, labels)
+            report = build_report(load_store(db), config, date(2026, 11, 29), 30)
+            rows = [r for r in report.rows if r.item == 11]
+            counted = {k for k, t in store.trees.items() if k in chosen and not t.empty}
+            html_text, summary = render_html(report), text_summary(report)
+        if not counted:
+            self.assertEqual([], rows)
+            self.assertNotIn("Why Session trees stop", html_text + summary)
+            return
+        buckets = {}
+        for r in rows:
+            buckets.setdefault((r.week, r.dimension, r.group), {})[r.measure] = r.value
+        for measures in buckets.values():
+            self.assertEqual(measures["labeled"], sum(v for m, v in measures.items() if m.startswith("stop.")))
+        self.assertEqual(len(counted), sum(m["labeled"] for (_, d, _), m in buckets.items() if d == "all"))
+        for reason in {chosen[k] for k in counted}:
+            self.assertTrue(any(f"stop.{reason.value}" in m for m in buckets.values()))
+        self.assertIn("Stop reasons by source", html_text)
+        self.assertIn("11. Why Session trees stop", summary)

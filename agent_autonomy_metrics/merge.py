@@ -9,9 +9,10 @@ import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from .batch import BatchLine, batch_date, batch_files, read_batch
+from .label_store import STOP_LABELS_TABLE, copy_labels
 from .linking import attribute_all, link_pr
 from .model import (
     Ask,
@@ -152,7 +153,8 @@ def _write_session(db: sqlite3.Connection, s: Session) -> None:
                     for i, t in enumerate(s.turns)])
 
 
-def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
+def build_database(snapshot: Snapshot, db_path: Path, labels_path: Optional[Path] = None) -> List[Session]:
+    """`labels_path` is the stop-label store (ADR-0045); its rows are copied in when given."""
     sessions = combine(snapshot.sessions)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = db_path.with_name(db_path.name + ".building")
@@ -160,7 +162,7 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
         tmp.unlink()
     db = sqlite3.connect(str(tmp))
     try:
-        db.executescript(SCHEMA)
+        db.executescript(SCHEMA + STOP_LABELS_TABLE)
         for session in sessions:
             _write_session(db, session)
         attributions = attribute_all(snapshot.prs, sessions)
@@ -186,6 +188,8 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
                 db.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)", (
                     run.host_label, _t(run.collected_at), _t(run.since), src.kind.value, src.label,
                     src.status.value, src.error))
+        if labels_path is not None:
+            copy_labels(db, labels_path)
         db.commit()
     finally:
         db.close()
@@ -193,5 +197,5 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
     return sessions
 
 
-def merge(destination_dir: Path, db_path: Path) -> List[Session]:
-    return build_database(read_all(destination_dir), db_path)
+def merge(destination_dir: Path, db_path: Path, labels_path: Optional[Path] = None) -> List[Session]:
+    return build_database(read_all(destination_dir), db_path, labels_path)

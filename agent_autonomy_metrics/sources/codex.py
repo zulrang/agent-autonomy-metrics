@@ -14,9 +14,10 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..collect import CollectContext, CollectedSession, SourceResult
-from ..config import SourceConfig
+from ..config import SourceConfig, SqliteOptions
 from ..model import GhPost, Responder, SessionRef, SessionRole, SourceKind, Tokens, Turn
 from ..privacy import Hasher
+from ..stop_reasons import Speaker, Utterance
 from .common import commit_shas_from, gh_post_from_command, modified_since, pr_refs_in, read_json_lines, to_utc
 from .inputs import InputLog
 
@@ -335,3 +336,50 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
         if session is not None and session.ended_at >= ctx.since:
             sessions.append(session)
     return SourceResult(sessions=tuple(sessions))
+
+
+def _utterance(payload: Dict[str, Any], kind: Any, input_kind: str) -> Optional[Utterance]:
+    """The text one rollout line adds to the conversation, taking user inputs from the same record as `read_rollout`."""
+    if kind == "event_msg":
+        ptype = payload.get("type")
+        item = payload.get("item") if isinstance(payload.get("item"), dict) else {}
+        item_type = str(item.get("type", "")).lower().replace("_", "")
+        if ptype == "user_message" and input_kind == "event":
+            return Utterance(Speaker.USER, _text_of(payload.get("message")))
+        if ptype == "agent_message":
+            return Utterance(Speaker.AGENT, _text_of(payload.get("message")))
+        if ptype == "item_completed" and item_type == "usermessage" and input_kind == "item":
+            return Utterance(Speaker.USER, _text_of(item))
+        if ptype == "item_completed" and item_type == "agentmessage":
+            return Utterance(Speaker.AGENT, _text_of(item))
+    elif kind == "response_item" and payload.get("type") == "message":
+        text = _text_of(payload.get("content"))
+        if payload.get("role") == "user" and input_kind == "response" and not _is_injected(text):
+            return Utterance(Speaker.USER, text)
+        if payload.get("role") == "assistant":
+            return Utterance(Speaker.AGENT, text)
+    return None
+
+
+def conversation(source: SourceConfig, native_id: str, sqlite: SqliteOptions) -> Optional[List[Utterance]]:
+    """The text of a rollout, in memory only, for stop-reason labeling (ADR-0045). Codex writes an agent
+    message both as an event and as a response item, so a repeat of the previous agent message is dropped."""
+    root = source.path
+    if root is None or not root.is_dir():
+        return None
+    path = next((p for p in rollout_files(root) if native_id in p.stem), None)
+    if path is None:
+        return None
+    lines = [line for _, line in read_json_lines(path)]
+    input_kind = _input_kind(lines)
+    out: List[Utterance] = []
+    for line in lines:
+        payload = line.get("payload")
+        said = _utterance(payload, line.get("type"), input_kind) if isinstance(payload, dict) else None
+        if said is None or not said.text.strip():
+            continue
+        if said.speaker is Speaker.AGENT and any(u.speaker is Speaker.AGENT and u.text == said.text
+                                                 for u in out[-2:]):
+            continue
+        out.append(said)
+    return out

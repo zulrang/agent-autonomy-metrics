@@ -1,9 +1,10 @@
-"""Config schema v1 (ADR-0030, ADR-0036, ADR-0039): parse JSON into validated dataclasses.
+"""Config schema v1 (ADR-0030, ADR-0036, ADR-0039, ADR-0045): parse JSON into validated dataclasses.
 
 A bad config fails at load time with a message naming the bad field.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from .model import HOST_LABEL_RE, PrivacyLevel, SourceKind
 
@@ -72,6 +74,18 @@ class SqliteOptions:
 
 
 @dataclass(frozen=True)
+class LabelingConfig:
+    """Stop-reason labeling by a model on this machine (ADR-0045). Off unless `enabled`."""
+
+    enabled: bool = False
+    endpoint: str = "http://127.0.0.1:11434/v1"
+    model: str = "qwen3:4b"
+    exclude_source_labels: Tuple[str, ...] = ()
+    max_trees_per_run: int = 25
+    timeout_seconds: int = 300
+
+
+@dataclass(frozen=True)
 class Config:
     host_label: str
     isolated: bool
@@ -83,6 +97,7 @@ class Config:
     sources: Tuple[SourceConfig, ...]
     sqlite: SqliteOptions
     pull: Tuple[PullTarget, ...]
+    labeling: LabelingConfig = LabelingConfig()
 
     @property
     def host_kind(self) -> HostKind:
@@ -204,6 +219,54 @@ def _pull_target(raw: Any, where: str) -> PullTarget:
     return PullTarget(label, target, remote, tuple(expected))
 
 
+def is_loopback_host(host: str) -> bool:
+    """`localhost` or a loopback IP literal. Any other name could resolve off the machine."""
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _endpoint(obj: _Object) -> str:
+    url = obj.get("endpoint", str, LabelingConfig.endpoint)
+    where = obj.name("endpoint")
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        parts.port  # raises on a malformed port
+    except ValueError:
+        raise ConfigError(f"{where}: not a valid URL") from None
+    if parts.scheme not in ("http", "https") or parts.username or parts.password or parts.query or parts.fragment:
+        raise ConfigError(f"{where}: expected a plain http(s) URL such as 'http://127.0.0.1:11434/v1'")
+    if not is_loopback_host(host):
+        raise ConfigError(f"{where}: must be a loopback address (127.0.0.1, ::1 or localhost); "
+                          "session text never leaves this machine (ADR-0045)")
+    return url.rstrip("/")
+
+
+def _labeling(raw: Any) -> LabelingConfig:
+    obj = _Object(raw, "labeling")
+    obj.reject_unknown(("enabled", "endpoint", "model", "exclude_source_labels", "max_trees_per_run",
+                        "timeout_seconds"))
+    model = obj.get("model", str, LabelingConfig.model)
+    if not model.strip():
+        raise ConfigError("labeling.model: expected a model name")
+    excluded = obj.get("exclude_source_labels", list, [])
+    for i, label in enumerate(excluded):
+        if not isinstance(label, str) or not _SOURCE_LABEL_RE.match(label):
+            raise ConfigError(f"labeling.exclude_source_labels[{i}]: expected a source label")
+    max_trees = obj.get("max_trees_per_run", int, LabelingConfig.max_trees_per_run)
+    if not 1 <= max_trees <= 10000:
+        raise ConfigError("labeling.max_trees_per_run: must be between 1 and 10000")
+    timeout = obj.get("timeout_seconds", int, LabelingConfig.timeout_seconds)
+    if not 1 <= timeout <= 3600:
+        raise ConfigError("labeling.timeout_seconds: must be between 1 and 3600")
+    return LabelingConfig(obj.get("enabled", bool, False), _endpoint(obj), model, tuple(excluded), max_trees,
+                          timeout)
+
+
 def _is_within(child: Path, parent: Path) -> bool:
     try:
         child.resolve().relative_to(parent.resolve())
@@ -215,7 +278,7 @@ def _is_within(child: Path, parent: Path) -> bool:
 def parse_config(data: Any) -> Config:
     obj = _Object(data, "")
     obj.reject_unknown(("config_version", "host_label", "isolated", "privacy_level", "backfill_days",
-                        "lookback_days", "destination_dir", "state_dir", "sources", "sqlite", "pull"))
+                        "lookback_days", "destination_dir", "state_dir", "sources", "sqlite", "pull", "labeling"))
     version = obj.get("config_version", int)
     if version != CONFIG_VERSION:
         raise ConfigError(f"config_version: this collector reads version {CONFIG_VERSION}, not {version}")
@@ -252,8 +315,11 @@ def parse_config(data: Any) -> Config:
     if len(set(labels)) != len(labels) or host_label in labels:
         raise ConfigError("pull: each host_label must appear once and differ from this host's own label")
 
+    labeling = _labeling(obj.get("labeling", dict, {}))
     config = Config(host_label, isolated, privacy_level, backfill_days, lookback_days, destination_dir,
-                    state_dir, sources, sqlite, pull)
+                    state_dir, sources, sqlite, pull, labeling)
+    if labeling.enabled and config.host_kind is not HostKind.CENTRAL:
+        raise ConfigError("labeling.enabled: only the central host labels stop reasons (ADR-0045)")
     if config.host_kind is HostKind.MEMBER and any(
             s.kind is SourceKind.GITHUB and s.enabled for s in sources):
         raise ConfigError("sources: only the central host or an isolated host reads GitHub (ADR-0017)")

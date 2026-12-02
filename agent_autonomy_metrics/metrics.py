@@ -1,4 +1,4 @@
-"""The ten v1 report items (ADR-0027), computed from the merged store.
+"""The ten v1 report items (ADR-0027) and stop reasons (ADR-0045), computed from the merged store.
 
 Loading reads the SQLite store once into plain rows. Everything after that
 is pure: each item is a function from rows to `MetricRow`s, bucketed by week
@@ -9,13 +9,14 @@ from __future__ import annotations
 import sqlite3
 import statistics
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, TypeVar
 
 from .config import Config, HostKind
 from .model import SourceKind, parse_time
+from .stop_reasons import LABELER_VERSION, StopReason
 from .sources.common import readonly_uri
 
 T = TypeVar("T")
@@ -121,6 +122,7 @@ class Store:
     findings: Tuple[FindingRow, ...]
     comments: Tuple[CommentRow, ...]
     runs: Tuple[RunRow, ...]
+    stop_labels: Dict[str, StopReason] = field(default_factory=dict)  # tree key -> label at this LABELER_VERSION
 
 
 def _t(value: Optional[str]) -> Optional[datetime]:
@@ -162,6 +164,10 @@ def load_store(db_path: Path) -> Store:
                 "JOIN prs p USING (pr_key) WHERE c.author_is_bot = 0")),
             runs=tuple(RunRow(r[0], r[1], parse_time(r[2]), parse_time(r[3]), r[4] == "ok") for r in q(
                 "SELECT host_label, kind, since, collected_at, status FROM runs")),
+            # A store merged before labeling existed has no table; `merge` rebuilds it with one.
+            stop_labels={r[0]: StopReason(r[1]) for r in db.execute(
+                "SELECT tree_key, reason FROM stop_labels WHERE labeler_version = ?", (LABELER_VERSION,))
+            } if q("SELECT 1 FROM sqlite_master WHERE name = 'stop_labels'") else {},
         )
     finally:
         db.close()
@@ -597,6 +603,23 @@ def errors_and_end_reasons(store: Store, window: Window) -> List[MetricRow]:
     return _emit(10, buckets)
 
 
+# --- item 11: why Session trees stop (ADR-0045) -------------------------------------
+
+
+def stop_reasons(store: Store, window: Window) -> List[MetricRow]:
+    """Labeled trees by their tree's start week: `labeled` (n) and `stop.<reason>` counts. No labels, no rows."""
+    trees = _by_tree_week(store, window)
+    labeled = ((tree, week, store.stop_labels[key]) for key, (tree, week) in trees.items()
+               if key in store.stop_labels)
+    buckets = {}
+    for bucket, reasons in _grouped(labeled).items():
+        measures: Dict[str, Optional[float]] = {"labeled": float(len(reasons))}
+        for reason in reasons:
+            measures[f"stop.{reason.value}"] = (measures.get(f"stop.{reason.value}") or 0.0) + 1
+        buckets[bucket] = measures
+    return _emit(11, buckets)
+
+
 # --- all items -----------------------------------------------------------------------
 
 
@@ -622,6 +645,7 @@ def build_report(store: Store, config: Config, end: date, days: int = 30) -> Rep
         lambda: comment_share(store, window, expected),
         lambda: cost_and_tokens(store, window),
         lambda: errors_and_end_reasons(store, window),
+        lambda: stop_reasons(store, window),
     ]
     rows = [row for item in items for row in item()]
     recurring, repeats = recurring_decisions(store, window)

@@ -1,6 +1,6 @@
 # Report items
 
-How `report` computes the ten v1 items of ADR-0027. The code is `agent_autonomy_metrics/metrics.py`. The fixture-backed golden is `tests/golden/report/`.
+How `report` computes the ten v1 items of ADR-0027, and item 11 when stop-reason labels exist (ADR-0045). The code is `agent_autonomy_metrics/metrics.py`. The fixture-backed golden is `tests/golden/report/`.
 
 Every item is computed over a window (default 30 days, ending today in UTC), bucketed by week (weeks start on Monday). Each item is also split by host, source and repository. A Session-tree item takes these from the tree's root Session. A PR item takes the PR's repository, the host that read it, and the source `github`. `metrics.csv` holds every value. The HTML shows the overall weekly values, a chart of the item's headline measure, and that measure split by the `--by` dimension.
 
@@ -16,8 +16,9 @@ Every item is computed over a window (default 30 days, ending today in UTC), buc
 | 8 | Human share of PR comments | comment time | `comments`, `human_inferred`, `agent`, `human_share_upper_bound`, `coverage` |
 | 9 | Cost and tokens per Session tree | tree start (ADR-0026) | total and per-tree cost and tokens |
 | 10 | Errors and end reasons | Session start | `sessions`, `errors`, `end_reason.<value>` |
+| 11 | Why Session trees stop (only when labels exist) | tree start | `labeled` (n, the labeled trees) and `stop.<reason>` counts. Labels at the current labeler version only. The HTML always splits it by source. See below. |
 
-An empty Session tree (no Session in it recorded an input, an event, a turn or a tool call) is left out of every tree count and per-tree ratio: items 1, 4, 5 and 9. Its Sessions still count in item 10, so their end reasons stay visible. Hermes leaves such sessions behind for cron jobs, ending `startup_orphan_reap` or `cron_suppressed`.
+An empty Session tree (no Session in it recorded an input, an event, a turn or a tool call) is left out of every tree count and per-tree ratio: items 1, 4, 5, 9 and 11. Its Sessions still count in item 10, so their end reasons stay visible. Hermes leaves such sessions behind for cron jobs, ending `startup_orphan_reap` or `cron_suppressed`.
 
 Medians are the usual median. p90 is the nearest-rank 90th percentile, so it is always an observed value.
 
@@ -44,3 +45,11 @@ The expected (host, source) pairs are a host's own enabled sources, and on the c
 ## `explain`
 
 `explain <hash>` re-reads this host's own enabled sources with this host's salt and prints the text of any ask whose hash matches. It prints to the terminal only and writes nothing (ADR-0028). It never uses the SQLite copy fallback, because a copy of a conversation database would put its text on disk; a database that refuses a read-only open is skipped with a note. On a member host it also prints the stale-pull warning when one applies (ADR-0040).
+
+## Stop reasons (ADR-0045)
+
+`label` runs on the central host after `merge`, only when `labeling.enabled` is set. It picks Session trees whose root a human assigned, collected on the central host itself, with no Session from a source label in `labeling.exclude_source_labels`, no label at the current labeler version, and nothing that ended in the last 12 hours. Newest first, it labels up to `max_trees_per_run` of them.
+
+The stop is the end of the tree's latest-ending top-level Session (the root or a continuation). `label` re-reads that Session's text from this host's source store (`docs/extraction.md`), keeps the last three agent messages and the first user-side message after them, and asks the local model for one of `done`, `blocked_on_human`, `blocked_on_credential`, `gave_up`, `wrong_direction`, `tool_failure`, `other`. A reply that is not one label is stored as `other` and counted as invalid. An unreachable endpoint stops the run; trees not labeled are tried again next run. Only `(tree_key, labeler_version, reason, model, labeled_at)` is stored, in `<state_dir>/labels.sqlite`, and each merge copies it into the `stop_labels` table of `merged.sqlite`. The terminal shows counts only.
+
+`label-eval` runs the 14 synthetic cases in `tests/fixtures/stop_reasons/eval_v1.json` against the configured model and prints accuracy per class. Run it before trusting the labels and after every model change.

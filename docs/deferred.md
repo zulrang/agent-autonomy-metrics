@@ -3,7 +3,7 @@
 These are items the design has deliberately left for later. None of them is an open design question that blocks implementation.
 
 - **Codex and Cursor details.** Native-ID joins, responder fields and permission records are unverified. They stay `unknown` until fixtures show otherwise. The Cursor transcript format is an assumed one (`tests/fixtures/cursor_agent/README.md`).
-- **LLM labeling** (for example, a taxonomy of why sessions stop). Out of v1. Whether it is ever allowed is still an open question for the owner (ADR-0013).
+- **More stop-reason labeling** (ADR-0045). The first slice labels why human-assigned Session trees stop, with a local model on the central host. Not yet done: text readers for T3 Code threads without a provider transcript and for Cursor (those trees are skipped and counted), labeling trees collected on member hosts (their text is not on the central host), and relabeling when the model changes.
 - **Fuzzy matching** of repeat asks and recurring decisions (ADR-0025).
 - **Spreading cost across days** using per-turn usage (ADR-0026).
 - **Sources not yet surveyed:** opencode, Gemini/Antigravity, Hermes inside WSL (ADR-0014).

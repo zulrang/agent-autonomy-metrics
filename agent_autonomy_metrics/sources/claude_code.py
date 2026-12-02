@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from glob import escape as glob_escape
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..classify import PLAIN_TEXT_ASK_VERSION, plain_text_ask
 from ..collect import CollectContext, CollectedSession, SourceResult
-from ..config import SourceConfig
+from ..config import SourceConfig, SqliteOptions
 from ..model import (
     Ask,
     AskType,
@@ -31,6 +32,7 @@ from ..model import (
     Turn,
 )
 from ..privacy import Hasher, normalize_text
+from ..stop_reasons import Speaker, Utterance
 from .common import (
     commit_shas_from,
     gh_post_from_command,
@@ -411,3 +413,37 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
         if session is not None and session.ended_at >= ctx.since:
             sessions.append(session)
     return SourceResult(sessions=tuple(sessions))
+
+
+def conversation(source: SourceConfig, native_id: str, sqlite: SqliteOptions) -> Optional[List[Utterance]]:
+    """The text of a top-level Session, in memory only, for stop-reason labeling (ADR-0045).
+    Agent text is each assistant message's text blocks; user text is each prompt, tool results left out."""
+    root = source.path
+    if root is None or not root.is_dir():
+        return None
+    path = next((p for p in root.rglob(glob_escape(native_id) + ".jsonl") if "subagents" not in p.parts), None)
+    if path is None:
+        return None
+    out: List[Utterance] = []
+    last_message_id = None
+    for number, line in read_json_lines(path):
+        kind = line.get("type")
+        if kind not in ("user", "assistant") or line.get("isSidechain") or line.get("isMeta") \
+                or line.get("isCompactSummary"):
+            continue
+        message = line.get("message")
+        blocks = _content_blocks(message)
+        if kind == "assistant":
+            text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text").strip()
+            message_id = (message.get("id") if isinstance(message, dict) else None) or f"line-{number}"
+            if text and message_id == last_message_id and out and out[-1].speaker is Speaker.AGENT:
+                out[-1] = Utterance(Speaker.AGENT, out[-1].text + "\n" + text)
+            elif text:
+                out.append(Utterance(Speaker.AGENT, text))
+            last_message_id = message_id
+        elif not any(b.get("type") == "tool_result" for b in blocks):
+            text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text").strip()
+            if text:
+                out.append(Utterance(Speaker.USER, text))
+            last_message_id = None
+    return out

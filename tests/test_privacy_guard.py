@@ -125,3 +125,54 @@ class GuardCatchesPersonalDataTest(unittest.TestCase):
         self.assertCaught("mail " + "someone" + "@" + "gmail" + ".com")
         self.assertCaught("gh" + "o_" + "A" * 36)
         self.assertAllowed("a" + "@" + "example.com and git" + "@" + "github.com:example-org/x.git")
+
+
+class LabelingKeepsTextOutTest(unittest.TestCase):
+    """Stop-reason labeling (ADR-0045) reads session text and sends it to a model on this machine.
+    Run it end to end and prove that no text, prompt or reply reaches a batch, either store, the report,
+    or the terminal: only the label does."""
+
+    def test_no_session_text_or_model_output_is_written_anywhere(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from datetime import datetime, timedelta, timezone
+
+        from agent_autonomy_metrics import cli
+        from tests.fake_model import FakeModelServer, write_claude_session
+
+        agent, user, reply = "AGENT-SENTINEL-71f3", "USER-SENTINEL-c2a9", "REPLY-SENTINEL-5be0"
+        start = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(days=2)
+        with tempfile.TemporaryDirectory() as name, \
+                FakeModelServer(lambda m: f"<think>{reply}</think>blocked_on_human") as server:
+            tmp = Path(name)
+            write_claude_session(tmp / "src", "s-1", start, [f"Waiting on {agent}. Should I go on?", f"{user} yes"])
+            write_claude_session(tmp / "src", "s-2", start, [f"Stopped. {agent} done."])
+            config = tmp / "config.json"
+            config.write_text(json.dumps({
+                "config_version": 1, "host_label": "central-a", "isolated": False,
+                "destination_dir": str(tmp / "out"), "state_dir": str(tmp / "state"),
+                "sources": [{"kind": "claude_code", "path": str(tmp / "src")}],
+                "pull": [{"host_label": "workstation-a", "ssh_target": "workstation-a.example",
+                          "remote_destination_dir": "~/out", "expected_sources": ["claude_code"]}],
+                "labeling": {"enabled": True, "endpoint": server.base_url}}), encoding="utf-8")
+            terminal = io.StringIO()
+            with contextlib.redirect_stdout(terminal), contextlib.redirect_stderr(terminal):
+                for command in ("collect", "merge", "label", "report"):
+                    self.assertEqual(0, cli.main(["--config", str(config), command]), terminal.getvalue())
+            prompts = json.dumps([r["body"] for r in server.requests])
+            self.assertIn(agent, prompts, "the text was read and sent, so its absence below means something")
+            self.assertIn(user, prompts)
+            written = sorted(p for d in (tmp / "out", tmp / "state") for p in d.rglob("*") if p.is_file())
+            names = {p.relative_to(tmp).as_posix() for p in written}
+            self.assertTrue({"state/merged.sqlite", "state/labels.sqlite", "state/report/report.html"} <= names)
+            self.assertTrue(any(n.startswith("out/central-a/") for n in names), "a batch was written")
+            for path in written:
+                data = path.read_bytes()
+                for sentinel in (agent, user, reply):
+                    self.assertNotIn(sentinel.encode("utf-8"), data, f"{sentinel} in {path.relative_to(tmp)}")
+                    self.assertNotIn(sentinel.encode("utf-16-le"), data, f"{sentinel} in {path.relative_to(tmp)}")
+            for sentinel in (agent, user, reply):
+                self.assertNotIn(sentinel, terminal.getvalue())
+            self.assertIn("Why Session trees stop", (tmp / "state" / "report" / "report.html").read_text("utf-8"))

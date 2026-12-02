@@ -21,6 +21,15 @@
      "kind": "github", "enabled": true, "owners": ["example-user", "example-org/example-repo"]}
   ],
   "sqlite": {"copy_fallback": true, "allow_immutable": false},
+  "labeling": {
+    "_comment": "Stop-reason labels from a model on this machine only (ADR-0045). Off by default; the endpoint must be loopback.",
+    "enabled": false,
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "model": "qwen3:4b",
+    "exclude_source_labels": ["household"],
+    "max_trees_per_run": 25,
+    "timeout_seconds": 300
+  },
   "pull": [
     {
       "host_label": "workstation-a",
