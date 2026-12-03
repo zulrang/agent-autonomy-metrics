@@ -3,7 +3,7 @@ status: accepted
 ---
 # Config schema v1
 
-_Amended by ADR-0039, which adds the required `isolated` key, and ADR-0043, which adds `orchestrator_prefixes` to `hermes` sources._
+_Amended by ADR-0039, which adds the required `isolated` key, ADR-0043, which adds `orchestrator_prefixes` to `hermes` sources, and ADR-0045, which adds the optional `labeling` block._
 
 The config is JSON (ADR-0018) with this shape:
 

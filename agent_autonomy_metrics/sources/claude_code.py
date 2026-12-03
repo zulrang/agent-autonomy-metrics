@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from glob import escape as glob_escape
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
@@ -31,6 +32,8 @@ from ..model import (
     Turn,
 )
 from ..privacy import Hasher, normalize_text
+from ..labelers import ResumeTarget
+from ..stop_reasons import is_labeler_prompt
 from .common import (
     commit_shas_from,
     gh_post_from_command,
@@ -368,6 +371,8 @@ def read_transcript(path: Path, salt: Hasher) -> Optional[CollectedSession]:
                 t.tool_result(line, block, at)
             continue
         text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
+        if is_labeler_prompt(text):
+            return None  # a fork `label` ran and Claude Code saved anyway (ADR-0045): not work, not a Session
         t.pr_refs.extend(pr_refs_in(text))
         t.prompt(at, input_responder(line), text)
     if t.first_at is None or t.last_at is None:
@@ -411,3 +416,28 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
         if session is not None and session.ended_at >= ctx.since:
             sessions.append(session)
     return SourceResult(sessions=tuple(sessions))
+
+
+def _transcript_path(root: Path, native_id: str) -> Optional[Path]:
+    return next((p for p in root.rglob(glob_escape(native_id) + ".jsonl") if "subagents" not in p.parts), None)
+
+
+def resume_target(source: SourceConfig, native_id: str) -> Optional[ResumeTarget]:
+    """The session's ID, first working directory and latest model, for `claude --resume --fork-session`.
+    Claude Code files a session under the directory it started in; later lines follow `cd`."""
+    root = source.path
+    if root is None or not root.is_dir():
+        return None
+    path = _transcript_path(root, native_id)
+    if path is None:
+        return None
+    cwd, model = None, None
+    for _, line in read_json_lines(path):
+        if line.get("isSidechain"):
+            continue
+        cwd = cwd or _text(line.get("cwd"))
+        message = line.get("message")
+        if line.get("type") == "assistant" and isinstance(message, dict):
+            named = _text(message.get("model"))
+            model = named if named and not named.startswith("<") else model  # `<synthetic>` is no model
+    return ResumeTarget(native_id, Path(cwd), model) if cwd else None

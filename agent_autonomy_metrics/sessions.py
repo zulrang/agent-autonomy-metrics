@@ -40,6 +40,7 @@ class Session:
     key: SessionKey
     host_label: str
     sources: Tuple[SourceKind, ...]
+    source_labels: Tuple[Optional[str], ...]  # of every contributing record, in the order of `sources`
     primary: SessionRecord
     role: SessionRole
     parent_key: Optional[SessionKey]
@@ -249,11 +250,12 @@ def combine(records: Iterable[SessionRecord]) -> List[Session]:
     sessions = []
     for key, part in sorted(parts.items()):
         primary = by_key[key]
-        sources = (primary.source,) + ((by_key[partner[key]].source,) if key in partner else ())
+        contributing = (primary,) + ((by_key[partner[key]],) if key in partner else ())
         sessions.append(Session(
             key=key,
             host_label=primary.host_label,
-            sources=sources,
+            sources=tuple(r.source for r in contributing),
+            source_labels=tuple(r.source_label for r in contributing),
             primary=primary,
             role=part.role,
             parent_key=parent_of[key],
