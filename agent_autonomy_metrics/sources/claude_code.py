@@ -264,6 +264,14 @@ class _Transcript:
         if any(p.message_id != message_id for p in self.pending.values()):
             self.pending.clear()
 
+    def ask_responder(self, line: Dict[str, Any]) -> Responder:
+        """Who answered a structured ask. A `user_*` `permissionDecision.source` on the result line names the
+        person at the prompt under any entrypoint; without one, only the CLI says a person answered."""
+        decision = line.get("permissionDecision")
+        if isinstance(decision, dict) and permission_responder(decision.get("source")) is Responder.HUMAN:
+            return Responder.HUMAN
+        return Responder.HUMAN if self.entrypoint == "cli" else Responder.UNKNOWN
+
     def tool_result(self, line: Dict[str, Any], block: Dict[str, Any], at: datetime) -> None:
         tool_id = str(block.get("tool_use_id", ""))
         call = self.pending.pop(tool_id, None)
@@ -271,7 +279,7 @@ class _Transcript:
         self.pr_refs.extend(pr_refs_in(result_text))
         if tool_id in self.open_asks:
             asked_at, text = self.open_asks.pop(tool_id)
-            responder = Responder.HUMAN if self.entrypoint == "cli" else Responder.UNKNOWN
+            responder = self.ask_responder(line)
             self.events.append(Ask(asked_at, AskType.STRUCTURED, self.salt.hash_text(text),
                                    len(normalize_text(text)), None, responder, at))
             self.events.append(Intervention(at, InterventionKind.ANSWER, responder))

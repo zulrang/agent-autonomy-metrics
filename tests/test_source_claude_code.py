@@ -31,7 +31,7 @@ class ClaudeCodeGoldenTest(TempDirTestCase):
     def test_basic_fixture_matches_golden(self):
         records = by_id(source_golden(self, claude_code.read, {"kind": "claude_code", "path": str(BASIC)},
                                       "claude_code/basic.json"))
-        self.assertEqual({"s-cli-1", "s-cli-1/a1b2", "s-t3-1"}, set(records), "s-old is outside the window")
+        self.assertEqual({"s-cli-1", "s-cli-1/a1b2", "s-t3-1", "s-t3-2"}, set(records), "s-old is outside the window")
 
     def test_crlf_transcripts_give_the_same_records(self):
         crlf = self.tmp / "projects"
@@ -54,6 +54,7 @@ class ClaudeCodeExtractionTest(unittest.TestCase):
         cls.s = claude_code.read_transcript(path, FIXED_SALT)
         cls.sub = claude_code.read_transcript(path.parent / "s-cli-1" / "subagents" / "agent-a1b2.jsonl", FIXED_SALT)
         cls.t3 = claude_code.read_transcript(path.parent / "s-t3-1.jsonl", FIXED_SALT)
+        cls.t3_ask = claude_code.read_transcript(path.parent / "s-t3-2.jsonl", FIXED_SALT)
 
     def kinds(self, session, cls):
         return [e for e in session.events if isinstance(e, cls)]
@@ -110,6 +111,13 @@ class ClaudeCodeExtractionTest(unittest.TestCase):
     def test_t3_driven_prompts_are_unknown_because_sdk_says_nothing(self):
         self.assertEqual({Responder.UNKNOWN}, {e.responder for e in self.t3.events})
         self.assertEqual("fix/typo", self.t3.branch)
+
+    def test_a_t3_driven_structured_ask_answered_at_the_prompt_is_human(self):
+        self.assertEqual(Responder.UNKNOWN, self.kinds(self.t3_ask, Assignment)[0].responder)
+        [ask] = self.kinds(self.t3_ask, Ask)
+        [answer] = self.kinds(self.t3_ask, Intervention)
+        self.assertEqual((AskType.STRUCTURED, Responder.HUMAN), (ask.ask_type, ask.responder))
+        self.assertEqual((InterventionKind.ANSWER, Responder.HUMAN), (answer.kind, answer.responder))
 
     def test_turns_exclude_waits_for_the_human(self):
         first = self.s.turns[0]
@@ -217,6 +225,26 @@ class PermissionEvidenceTest(TempDirTestCase):
         else:
             expected = []
         self.assertEqual(expected, got)
+
+    @given(st.none() | st.sampled_from(["cli", "t3-code", "sdk-py"]) | st.text(max_size=8),
+           st.none() | st.sampled_from(sorted(DECISION_SOURCES)) | st.text(max_size=12))
+    def test_a_structured_ask_is_human_when_the_cli_or_a_user_decision_source_says_so(self, entrypoint, source):
+        extra = {"permissionDecision": {"decision": "allow", "source": source}} if source is not None else {}
+        path = _write(self.tmp / "s-x.jsonl", [
+            _line("user", 0, "start", promptSource="sdk", entrypoint=entrypoint),
+            _line("assistant", 1, [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion",
+                                    "input": {"questions": [{"question": "Which one?"}]}}], entrypoint=entrypoint),
+            _line("user", 2, [{"type": "tool_result", "tool_use_id": "q1", "content": "A"}], entrypoint=entrypoint,
+                  **extra),
+        ])
+        events = claude_code.read_transcript(path, FIXED_SALT).events
+        human = entrypoint == "cli" or DECISION_SOURCES.get(source) is Responder.HUMAN
+        expected = Responder.HUMAN if human else Responder.UNKNOWN
+        self.assertEqual([expected], [e.responder for e in events if isinstance(e, Ask)])
+        self.assertEqual([(InterventionKind.ANSWER, expected)],
+                         [(e.kind, e.responder) for e in events if isinstance(e, Intervention)])
+        self.assertEqual([], [e for e in events if isinstance(e, PermissionRequest)], "an answer is not a permission")
+
 
 class ReadonlyUriTest(unittest.TestCase):
     def test_special_characters_in_paths_are_quoted(self):

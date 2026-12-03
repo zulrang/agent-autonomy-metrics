@@ -24,7 +24,7 @@ class CliEndToEndTest(TempDirTestCase):
         }), encoding="utf-8")
         daily = self.run_aam("run-daily", "--end", "2026-11-29")
         self.assertEqual(1, daily.returncode, "the missing Hermes database fails that source, not the run")
-        self.assertIn("claude_code: 4 sessions", daily.stderr)
+        self.assertIn("claude_code: 5 sessions", daily.stderr)
         self.assertIn("hermes:default: failed", daily.stderr)
         self.assertIn("Human interventions per Session tree", daily.stdout)
         self.assertTrue((self.tmp / "state" / "report" / "report.html").exists())
