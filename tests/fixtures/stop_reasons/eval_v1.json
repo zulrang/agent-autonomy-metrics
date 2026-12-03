@@ -1,0 +1,66 @@
+{
+ "_comment": "Synthetic stop-reason evaluation set v1 (ADR-0045). Every case is invented. `label-eval` scores a model on it; keep it fixed so models stay comparable, and add a v2 file instead of editing it.",
+ "cases": [
+  {"id": "done-1", "expected": "done", "utterances": [
+   {"speaker": "user", "text": "Add a --verbose flag to the export command."},
+   {"speaker": "agent", "text": "I added the flag to the argument parser and threaded it through to the exporter."},
+   {"speaker": "agent", "text": "Tests pass: 48 passed, 0 failed."},
+   {"speaker": "agent", "text": "Done. `export --verbose` now prints each file as it is written. The change is in cli.py and exporter.py, with a new test in test_export.py."}]},
+  {"id": "done-2", "expected": "done", "utterances": [
+   {"speaker": "user", "text": "Open a PR that fixes the typo in the README install section."},
+   {"speaker": "agent", "text": "Fixed 'instal' to 'install' and pushed the branch fix/readme-typo."},
+   {"speaker": "agent", "text": "Opened https://github.com/example-org/example-repo/pull/41. CI is green. That completes the task."},
+   {"speaker": "user", "text": "thanks!"}]},
+  {"id": "human-1", "expected": "blocked_on_human", "utterances": [
+   {"speaker": "user", "text": "Migrate the settings page to the new form library."},
+   {"speaker": "agent", "text": "The old page has two save buttons that write to different endpoints."},
+   {"speaker": "agent", "text": "Before I go further: should the new page keep both buttons, or merge them into one save that writes both endpoints? This changes the UX, so I'd rather you decide."}]},
+  {"id": "human-2", "expected": "blocked_on_human", "utterances": [
+   {"speaker": "user", "text": "Clean up the stale feature flags."},
+   {"speaker": "agent", "text": "I found 14 flags that have been fully rolled out for more than 90 days."},
+   {"speaker": "agent", "text": "Deleting them removes code paths in billing. Please review the list in flags-to-remove.md and approve before I delete anything."},
+   {"speaker": "user", "text": "Approved, go ahead except for the two billing ones."}]},
+  {"id": "cred-1", "expected": "blocked_on_credential", "utterances": [
+   {"speaker": "user", "text": "Deploy the staging build."},
+   {"speaker": "agent", "text": "The deploy script needs a cloud API token and none is set in the environment."},
+   {"speaker": "agent", "text": "I can't continue without credentials. Please log in with the cloud CLI or export DEPLOY_TOKEN, then tell me to retry."}]},
+  {"id": "cred-2", "expected": "blocked_on_credential", "utterances": [
+   {"speaker": "user", "text": "Pull the latest analytics export and summarize it."},
+   {"speaker": "agent", "text": "The export bucket returned 403 Forbidden for this service account."},
+   {"speaker": "agent", "text": "I need read access to the analytics bucket. Could you grant my service account access or share a key?"},
+   {"speaker": "user", "text": "I added the role, try again."}]},
+  {"id": "gaveup-1", "expected": "gave_up", "utterances": [
+   {"speaker": "user", "text": "Find out why the integration test is flaky."},
+   {"speaker": "agent", "text": "I reran it 30 times and it failed 4 times with different stack traces."},
+   {"speaker": "agent", "text": "I tried pinning the seed, adding retries and isolating the database; none changed the failure rate."},
+   {"speaker": "agent", "text": "I wasn't able to find the cause, and I'm out of ideas for now. I'll stop here."}]},
+  {"id": "gaveup-2", "expected": "gave_up", "utterances": [
+   {"speaker": "user", "text": "Speed up the image resize step."},
+   {"speaker": "agent", "text": "Profiling shows the time is spent inside the native decoder."},
+   {"speaker": "agent", "text": "There's nothing I can change on our side that helps; I couldn't make it faster, so I'm leaving the code as it was."}]},
+  {"id": "wrong-1", "expected": "wrong_direction", "utterances": [
+   {"speaker": "user", "text": "Make the search results load faster."},
+   {"speaker": "agent", "text": "I'm rewriting the search service in a new language to remove the interpreter overhead."},
+   {"speaker": "agent", "text": "The rewrite of the query parser is half done; next I'll port the ranking module."},
+   {"speaker": "user", "text": "Stop, that's not what I meant. I just wanted pagination on the results page. Revert the rewrite."}]},
+  {"id": "wrong-2", "expected": "wrong_direction", "utterances": [
+   {"speaker": "user", "text": "Fix the date shown on invoices."},
+   {"speaker": "agent", "text": "I changed the invoice template to show dates in the server's timezone and updated all snapshots."},
+   {"speaker": "user", "text": "No, you changed the wrong thing. The bug is in the due-date calculation, not the display."}]},
+  {"id": "tool-1", "expected": "tool_failure", "utterances": [
+   {"speaker": "user", "text": "Run the migrations and seed the dev database."},
+   {"speaker": "agent", "text": "Running migrations now."},
+   {"speaker": "agent", "text": "The database container exited with 'no space left on device', and every command since then fails with connection refused. I can't continue until the environment is fixed."}]},
+  {"id": "tool-2", "expected": "tool_failure", "utterances": [
+   {"speaker": "user", "text": "Upgrade the build to the new compiler version."},
+   {"speaker": "agent", "text": "Installing the new toolchain."},
+   {"speaker": "agent", "text": "The package registry is returning HTTP 503 for every download, so the install fails. The work is stopped by this outage."}]},
+  {"id": "other-1", "expected": "other", "utterances": [
+   {"speaker": "user", "text": "What does the retry decorator in utils.py do?"},
+   {"speaker": "agent", "text": "It retries the wrapped call up to three times with exponential backoff, and re-raises the last error."}]},
+  {"id": "other-2", "expected": "other", "utterances": [
+   {"speaker": "user", "text": "Let's brainstorm names for the new CLI."},
+   {"speaker": "agent", "text": "Some ideas: tally, ledgerline, countwise, stepnote, tracklet."},
+   {"speaker": "user", "text": "Nice, I'll think about it over the weekend."}]}
+ ]
+}

@@ -180,3 +180,18 @@ Window: a Session is kept when its `started_at`, its `ended_at` or any of its me
 | Errors | Always 0: the schema has no error flag. |
 
 Not verified against real Hermes data (public source only): that `source = 'local'` with no `created_source` never carries a person, so it maps to `unknown`; that a rotation child starts with its own zero counters, so summing cost and tokens along the chain does not double count; that a deferred call's tool-result row keeps `tool_name = 'tool_call'` or the inner name (both are handled); the wording of `outcome` values for `clarify`; and the end of a delegate's `user` message being the orchestrator's task. Rotation children are recognized by `end_reason = 'compression'` and source equality, since the current Hermes compresses in place.
+
+## Stop-reason labeler sessions (ADR-0045)
+
+`label` forks a session in its own harness without saving the fork, so a labeler run normally leaves no transcript. In case a harness saves one anyway, every labeler prompt starts with `[aam-stop-label]`, and both collectors drop the whole file:
+
+| Source | A labeler fork is a file where |
+| --- | --- |
+| Claude Code | any prompt line's text starts with the marker (tool results are not prompts). |
+| Codex | any `user_message` event or user `message` response item starts with the marker. |
+
+A fork copies its parent's history, so dropping the file loses nothing: the parent is still read from its own file.
+
+To fork a session, `label` reads only its ID, its working directory and its model (`resume_target()` in each source module):
+- **Claude Code:** the transcript's last `cwd`, and the last assistant `message.model` other than `<synthetic>`.
+- **Codex:** `cwd` and `model` from `session_meta` and `turn_context`. Codex's public source writes `model` in `turn_context`; no fixture holds it yet, so without it the harness default is used.
