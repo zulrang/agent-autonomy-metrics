@@ -52,7 +52,7 @@ A second run on the same date replaces that date's batch. Records the earlier ru
 
 | Table | One row per |
 | --- | --- |
-| `sessions` | Session, after joining contributing records. Includes `tree_key`, `is_orchestrator` and the counters. |
+| `sessions` | Session, after joining contributing records. Includes `tree_key`, `is_orchestrator` and the counters. `tree_key` is the Session reached by following `parent` (else `continues`) links up. If those links loop, the loop's smallest Session key is the tree's root, so the loop and every Session below it form one tree. The links themselves are kept as recorded. |
 | `session_counts` | Counter (`family`, `kind`, `responder`, `n`) of a Session. |
 | `events` | Interaction event. |
 | `turns` | Turn. |

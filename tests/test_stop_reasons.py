@@ -68,10 +68,13 @@ def _at(hours):
 WINDOW = Window(_at(500), _at(1000))
 
 
-def _tree(i, responder, host, root_end, continuation_end, child_end, child_label, labels, source="claude_code"):
-    """A root, an optional continuation (top level) and an optional subagent child."""
+def _tree(i, responder, host, root_end, continuation_end, child_end, child_label, labels, source="claude_code",
+          cyclic=False):
+    """A root, an optional continuation (top level) and an optional subagent child. A `cyclic` root names
+    its child (or, with no child, itself) as parent: a parent-link cycle the merge roots at the root."""
     tree = f"t{i}"
-    rows = [SessionRow(tree, tree, host, source, labels[0], f"n{i}", None, _at(root_end), responder)]
+    root_parent = (f"{tree}s" if child_end is not None else tree) if cyclic else None
+    rows = [SessionRow(tree, tree, host, source, labels[0], f"n{i}", root_parent, _at(root_end), responder)]
     if continuation_end is not None:
         rows.append(SessionRow(f"{tree}c", tree, host, "codex", labels[1], f"n{i}c", None, _at(continuation_end),
                                None))
@@ -88,7 +91,7 @@ TREES = st.lists(st.tuples(
     st.sampled_from([None, "default", "household"]),
     st.tuples(st.sampled_from([None, "default", "household"]), st.sampled_from([None, "default", "household"])),
     st.sampled_from(["claude_code", "hermes", "t3_code"]),
-    st.none() | st.integers(0, 1100)), max_size=8)
+    st.none() | st.integers(0, 1100), st.booleans()), max_size=8)
 
 
 class TreeStopsTest(unittest.TestCase):
@@ -96,14 +99,15 @@ class TreeStopsTest(unittest.TestCase):
     def test_only_due_human_local_unexcluded_trees_with_an_enabled_source_and_their_latest_top_level_session(
             self, specs):
         rows, labeled, expected = [], {}, {}
-        for i, (responder, host, root_end, cont_end, child_end, child_label, labels, source, label_hour) \
+        for i, (responder, host, root_end, cont_end, child_end, child_label, labels, source, label_hour, cyclic) \
                 in enumerate(specs):
-            tree_rows = _tree(i, responder, host, root_end, cont_end, child_end, child_label, labels, source)
+            tree_rows = _tree(i, responder, host, root_end, cont_end, child_end, child_label, labels, source, cyclic)
             rows.extend(tree_rows)
             if label_hour is not None:
                 labeled[f"t{i}"] = _at(label_hour)
             last = max(r.ended_at for r in tree_rows)
-            top = max((r for r in tree_rows if r.parent_key is None), key=lambda r: (r.ended_at, r.key))
+            top = max((r for r in tree_rows if r.parent_key is None or r.key == r.tree_key),
+                      key=lambda r: (r.ended_at, r.key))
             due = (responder == "human" and host == "central-a"
                    and all(r.source_label != "household" for r in tree_rows)
                    and WINDOW.active_after <= last <= WINDOW.idle_since
@@ -114,6 +118,17 @@ class TreeStopsTest(unittest.TestCase):
         stops = tree_stops(rows, "central-a", {"claude_code", "codex"}, {"household"}, labeled, WINDOW)
         self.assertEqual(expected, {s.tree_key: s.native_id for s in stops})
         self.assertEqual(sorted(stops, key=lambda s: (s.ended_at, s.tree_key), reverse=True), stops)
+
+    @given(st.integers(500, 1000), st.none() | st.integers(500, 1000), st.none() | st.integers(500, 1000),
+           st.booleans())
+    def test_a_due_tree_stops_at_its_latest_top_level_session_whatever_its_root_links_to(
+            self, root_end, cont_end, child_end, cyclic):
+        """A parent-link cycle is one tree rooted at a Session that still has a parent (#14).
+        That root is top level all the same, so a due tree always has a stop."""
+        rows = _tree(0, "human", "central-a", root_end, cont_end, child_end, None, (None, None), cyclic=cyclic)
+        top_level = [r for r in rows if r.parent_key is None or r.key == r.tree_key]
+        [stop] = tree_stops(rows, "central-a", {"claude_code", "codex"}, set(), {}, WINDOW)
+        self.assertEqual(max(top_level, key=lambda r: (r.ended_at, r.key)).native_id, stop.native_id)
 
     @given(TREES, st.data())
     def test_an_excluded_label_on_any_joined_record_excludes_the_tree(self, specs, data):
