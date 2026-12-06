@@ -149,7 +149,8 @@ def tree_stops(rows: Iterable[SessionRow], host_label: str, sources: Collection[
             continue
         if tree_key in labeled_at and labeled_at[tree_key] >= last:
             continue
-        top = max((r for r in members if r.parent_key is None), key=lambda r: (r.ended_at, r.key))
+        # The root is top level even when it has a parent: the merge roots a parent-link cycle there.
+        top = max((r for r in members if r.parent_key is None or r is root), key=lambda r: (r.ended_at, r.key))
         if top.source in sources:
             stops.append(TreeStop(tree_key, top.ended_at, top.source, top.source_label, top.native_id))
     stops.sort(key=lambda s: (s.ended_at, s.tree_key), reverse=True)
