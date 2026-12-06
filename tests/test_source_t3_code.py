@@ -249,6 +249,15 @@ class ColumnOrderTest(T3CodeCase):
 
 
 class JoinTest(T3CodeCase):
+    def test_a_joined_session_keeps_each_contributing_records_source_label(self):
+        t3 = self.read_fixture()["thread-a"]
+        transcript = claude_code.read_transcript(CLAUDE / "-home-user-src-app" / "s-t3-1.jsonl", FIXED_SALT)
+        config = self.make_config(isolated=True)
+        records = [to_record(t3, source_label="household", config=config, salt=FIXED_SALT, collected_at=NOW),
+                   to_record(transcript, source_label=None, config=config, salt=FIXED_SALT, collected_at=NOW)]
+        [session] = [s for s in combine(records) if "s-t3-1" in s.key]
+        self.assertEqual((None, "household"), session.source_labels, "stop-reason exclusion reads both (ADR-0045)")
+
     def test_a_claude_code_thread_and_its_transcript_are_one_session(self):
         t3 = self.read_fixture()["thread-a"]
         transcript = claude_code.read_transcript(CLAUDE / "-home-user-src-app" / "s-t3-1.jsonl", FIXED_SALT)

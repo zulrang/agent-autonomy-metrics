@@ -17,6 +17,8 @@ from ..collect import CollectContext, CollectedSession, SourceResult
 from ..config import SourceConfig
 from ..model import GhPost, Responder, SessionRef, SessionRole, SourceKind, Tokens, Turn
 from ..privacy import Hasher
+from ..labelers import ResumeTarget
+from ..stop_reasons import is_labeler_prompt
 from .common import commit_shas_from, gh_post_from_command, modified_since, pr_refs_in, read_json_lines, to_utc
 from .inputs import InputLog
 
@@ -260,6 +262,22 @@ def _role(source: Any, meta: Dict[str, Any]) -> Tuple[SessionRole, Optional[Sess
     return SessionRole.UNKNOWN, None
 
 
+def _is_labeler_rollout(lines: List[Dict[str, Any]], input_kind: str) -> bool:
+    """A fork that `label` ran (ADR-0045) and Codex saved anyway: its first new input is the labeler prompt.
+    A fork copies the parent's history, so any input carrying the marker marks the whole file."""
+    for line in lines:
+        payload = line.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        if line.get("type") == "event_msg" and payload.get("type") == "user_message" \
+                and is_labeler_prompt(_text_of(payload.get("message"))):
+            return True
+        if line.get("type") == "response_item" and payload.get("type") == "message" \
+                and payload.get("role") == "user" and is_labeler_prompt(_text_of(payload.get("content"))):
+            return True
+    return False
+
+
 def read_rollout(path: Path, salt: Hasher) -> Optional[CollectedSession]:
     lines = [line for _, line in read_json_lines(path)]
     r = _Rollout(salt, _has_turn_markers(lines))
@@ -286,7 +304,7 @@ def read_rollout(path: Path, salt: Hasher) -> Optional[CollectedSession]:
             r.compactions["line"] += 1
         if kind != "session_meta":
             r.touch(at)
-    if r.first_at is None or r.last_at is None:
+    if r.first_at is None or r.last_at is None or _is_labeler_rollout(lines, input_kind):
         return None
     r.close_turn()
     r.log.stop()
@@ -335,3 +353,20 @@ def read(source: SourceConfig, ctx: CollectContext) -> SourceResult:
         if session is not None and session.ended_at >= ctx.since:
             sessions.append(session)
     return SourceResult(sessions=tuple(sessions))
+
+
+def resume_target(source: SourceConfig, native_id: str) -> Optional[ResumeTarget]:
+    """The rollout's thread ID, working directory and latest model (`turn_context`), for `codex exec fork`."""
+    root = source.path
+    if root is None or not root.is_dir():
+        return None
+    path = next((p for p in rollout_files(root) if native_id in p.stem), None)
+    if path is None:
+        return None
+    cwd, model = None, None
+    for _, line in read_json_lines(path):
+        payload = line.get("payload") if isinstance(line.get("payload"), dict) else {}
+        if line.get("type") in ("session_meta", "turn_context"):
+            cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload["cwd"] else cwd
+            model = payload.get("model") if isinstance(payload.get("model"), str) and payload["model"] else model
+    return ResumeTarget(native_id, Path(cwd), model) if cwd else None

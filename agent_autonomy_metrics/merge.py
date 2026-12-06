@@ -5,13 +5,15 @@ the batches, which stay the source of truth.
 """
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from .batch import BatchLine, batch_date, batch_files, read_batch
+from .label_store import STOP_LABELS_TABLE, copy_labels
 from .linking import attribute_all, link_pr
 from .model import (
     Ask,
@@ -29,7 +31,7 @@ from .sessions import Session, combine
 SCHEMA = """
 CREATE TABLE sessions (
   session_key TEXT PRIMARY KEY, tree_key TEXT NOT NULL, host_label TEXT NOT NULL, source TEXT NOT NULL,
-  contributing_sources TEXT NOT NULL, source_label TEXT, native_id TEXT NOT NULL, role TEXT NOT NULL,
+  contributing_sources TEXT NOT NULL, contributing_source_labels TEXT NOT NULL, source_label TEXT, native_id TEXT NOT NULL, role TEXT NOT NULL,
   parent_key TEXT, continues_key TEXT, is_orchestrator INTEGER NOT NULL, started_at TEXT NOT NULL,
   ended_at TEXT NOT NULL, repository TEXT, salt_epoch TEXT NOT NULL, privacy_level TEXT NOT NULL,
   segments INTEGER NOT NULL, end_reason TEXT, errors INTEGER NOT NULL, cost_usd REAL,
@@ -132,8 +134,9 @@ def _event_row(key: str, seq: int, event) -> Tuple[object, ...]:
 def _write_session(db: sqlite3.Connection, s: Session) -> None:
     p = s.primary
     summary = s.summary
-    db.execute("INSERT INTO sessions VALUES (" + ",".join("?" * 29) + ")", (
-        s.key, s.tree_key, s.host_label, p.source.value, ",".join(k.value for k in s.sources), p.source_label,
+    db.execute("INSERT INTO sessions VALUES (" + ",".join("?" * 30) + ")", (
+        s.key, s.tree_key, s.host_label, p.source.value, ",".join(k.value for k in s.sources),
+        json.dumps(list(s.source_labels)), p.source_label,
         p.native_id, s.role.value, s.parent_key, s.continues_key, int(s.is_orchestrator), _t(s.started_at),
         _t(s.ended_at), s.repository, p.salt_epoch, p.privacy_level.value, p.segments, p.end_reason, p.errors,
         s.cost_usd, s.tokens.input, s.tokens.output, s.tokens.cache_read, s.tokens.cache_write,
@@ -152,7 +155,8 @@ def _write_session(db: sqlite3.Connection, s: Session) -> None:
                     for i, t in enumerate(s.turns)])
 
 
-def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
+def build_database(snapshot: Snapshot, db_path: Path, labels_path: Optional[Path] = None) -> List[Session]:
+    """`labels_path` is the stop-label store (ADR-0045); its rows are copied in when given."""
     sessions = combine(snapshot.sessions)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = db_path.with_name(db_path.name + ".building")
@@ -160,7 +164,7 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
         tmp.unlink()
     db = sqlite3.connect(str(tmp))
     try:
-        db.executescript(SCHEMA)
+        db.executescript(SCHEMA + STOP_LABELS_TABLE)
         for session in sessions:
             _write_session(db, session)
         attributions = attribute_all(snapshot.prs, sessions)
@@ -186,6 +190,8 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
                 db.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)", (
                     run.host_label, _t(run.collected_at), _t(run.since), src.kind.value, src.label,
                     src.status.value, src.error))
+        if labels_path is not None:
+            copy_labels(db, labels_path)
         db.commit()
     finally:
         db.close()
@@ -193,5 +199,5 @@ def build_database(snapshot: Snapshot, db_path: Path) -> List[Session]:
     return sessions
 
 
-def merge(destination_dir: Path, db_path: Path) -> List[Session]:
-    return build_database(read_all(destination_dir), db_path)
+def merge(destination_dir: Path, db_path: Path, labels_path: Optional[Path] = None) -> List[Session]:
+    return build_database(read_all(destination_dir), db_path, labels_path)

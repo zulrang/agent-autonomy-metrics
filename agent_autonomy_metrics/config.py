@@ -1,4 +1,4 @@
-"""Config schema v1 (ADR-0030, ADR-0036, ADR-0039): parse JSON into validated dataclasses.
+"""Config schema v1 (ADR-0030, ADR-0036, ADR-0039, ADR-0045): parse JSON into validated dataclasses.
 
 A bad config fails at load time with a message naming the bad field.
 """
@@ -71,6 +71,23 @@ class SqliteOptions:
     allow_immutable: bool = False
 
 
+# Sources with a harness labeler (ADR-0045). Hermes can't fork a session without saving a visible one.
+LABELABLE_SOURCES = (SourceKind.CLAUDE_CODE, SourceKind.CODEX)
+
+
+@dataclass(frozen=True)
+class LabelingConfig:
+    """Stop-reason labeling by each session's own harness (ADR-0045). Off unless `enabled`."""
+
+    enabled: bool = False
+    sources: Tuple[SourceKind, ...] = LABELABLE_SOURCES
+    min_idle_minutes: int = 10
+    max_age_minutes: int = 55
+    exclude_source_labels: Tuple[str, ...] = ()
+    max_trees_per_run: int = 10
+    timeout_seconds: int = 300
+
+
 @dataclass(frozen=True)
 class Config:
     host_label: str
@@ -83,6 +100,7 @@ class Config:
     sources: Tuple[SourceConfig, ...]
     sqlite: SqliteOptions
     pull: Tuple[PullTarget, ...]
+    labeling: LabelingConfig = LabelingConfig()
 
     @property
     def host_kind(self) -> HostKind:
@@ -204,6 +222,35 @@ def _pull_target(raw: Any, where: str) -> PullTarget:
     return PullTarget(label, target, remote, tuple(expected))
 
 
+def _labeling(raw: Any) -> LabelingConfig:
+    obj = _Object(raw, "labeling")
+    obj.reject_unknown(("enabled", "sources", "min_idle_minutes", "max_age_minutes", "exclude_source_labels",
+                        "max_trees_per_run", "timeout_seconds"))
+    flags = _Object(obj.get("sources", dict, {}), "labeling.sources")
+    flags.reject_unknown(tuple(k.value for k in SourceKind))
+    for key in flags.data:
+        if key != "_comment" and key not in [k.value for k in LABELABLE_SOURCES]:
+            raise ConfigError(f"labeling.sources.{key}: no labeler; only claude_code and codex can fork a session "
+                              "without saving it (ADR-0045)")
+    sources = tuple(k for k in LABELABLE_SOURCES if flags.get(k.value, bool, True))
+    excluded = obj.get("exclude_source_labels", list, [])
+    for i, label in enumerate(excluded):
+        if not isinstance(label, str) or not _SOURCE_LABEL_RE.match(label):
+            raise ConfigError(f"labeling.exclude_source_labels[{i}]: expected a source label")
+    min_idle = obj.get("min_idle_minutes", int, LabelingConfig.min_idle_minutes)
+    max_age = obj.get("max_age_minutes", int, LabelingConfig.max_age_minutes)
+    if not 0 <= min_idle <= max_age <= 7 * 24 * 60:
+        raise ConfigError("labeling: need 0 <= min_idle_minutes <= max_age_minutes <= 10080")
+    max_trees = obj.get("max_trees_per_run", int, LabelingConfig.max_trees_per_run)
+    if not 1 <= max_trees <= 1000:
+        raise ConfigError("labeling.max_trees_per_run: must be between 1 and 1000")
+    timeout = obj.get("timeout_seconds", int, LabelingConfig.timeout_seconds)
+    if not 1 <= timeout <= 3600:
+        raise ConfigError("labeling.timeout_seconds: must be between 1 and 3600")
+    return LabelingConfig(obj.get("enabled", bool, False), sources, min_idle, max_age, tuple(excluded), max_trees,
+                          timeout)
+
+
 def _is_within(child: Path, parent: Path) -> bool:
     try:
         child.resolve().relative_to(parent.resolve())
@@ -215,7 +262,7 @@ def _is_within(child: Path, parent: Path) -> bool:
 def parse_config(data: Any) -> Config:
     obj = _Object(data, "")
     obj.reject_unknown(("config_version", "host_label", "isolated", "privacy_level", "backfill_days",
-                        "lookback_days", "destination_dir", "state_dir", "sources", "sqlite", "pull"))
+                        "lookback_days", "destination_dir", "state_dir", "sources", "sqlite", "pull", "labeling"))
     version = obj.get("config_version", int)
     if version != CONFIG_VERSION:
         raise ConfigError(f"config_version: this collector reads version {CONFIG_VERSION}, not {version}")
@@ -252,8 +299,11 @@ def parse_config(data: Any) -> Config:
     if len(set(labels)) != len(labels) or host_label in labels:
         raise ConfigError("pull: each host_label must appear once and differ from this host's own label")
 
+    labeling = _labeling(obj.get("labeling", dict, {}))
     config = Config(host_label, isolated, privacy_level, backfill_days, lookback_days, destination_dir,
-                    state_dir, sources, sqlite, pull)
+                    state_dir, sources, sqlite, pull, labeling)
+    if labeling.enabled and config.host_kind is not HostKind.CENTRAL:
+        raise ConfigError("labeling.enabled: only the central host labels stop reasons (ADR-0045)")
     if config.host_kind is HostKind.MEMBER and any(
             s.kind is SourceKind.GITHUB and s.enabled for s in sources):
         raise ConfigError("sources: only the central host or an isolated host reads GitHub (ADR-0017)")

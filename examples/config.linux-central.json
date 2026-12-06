@@ -21,6 +21,16 @@
      "kind": "github", "enabled": true, "owners": ["example-user", "example-org/example-repo"]}
   ],
   "sqlite": {"copy_fallback": true, "allow_immutable": false},
+  "labeling": {
+    "_comment": "Stop-reason labels from each session's own harness, in an unsaved fork (ADR-0045). Off by default. Text goes only to the provider that already handled the session.",
+    "enabled": false,
+    "sources": {"claude_code": true, "codex": true},
+    "min_idle_minutes": 10,
+    "max_age_minutes": 55,
+    "exclude_source_labels": ["household"],
+    "max_trees_per_run": 10,
+    "timeout_seconds": 300
+  },
   "pull": [
     {
       "host_label": "workstation-a",
