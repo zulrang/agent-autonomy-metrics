@@ -235,14 +235,19 @@ def combine(records: Iterable[SessionRecord]) -> List[Session]:
         continues_of[key] = resolve(host, part.continues)
 
     def tree_of(key: SessionKey) -> SessionKey:
-        seen = {key}
-        current = key
+        """Follow up-links to the root. Links that loop back form a cycle with no
+        natural root, so the cycle's smallest key roots it: every member, and every
+        Session below the cycle, then reaches the same tree whichever key it starts from."""
+        path = [key]
+        position = {key: 0}
         while True:
-            up = parent_of[current] or continues_of[current]
-            if up is None or up in seen or up not in parts:
-                return current
-            seen.add(up)
-            current = up
+            up = parent_of[path[-1]] or continues_of[path[-1]]
+            if up is None or up not in parts:
+                return path[-1]
+            if up in position:
+                return min(path[position[up]:])
+            position[up] = len(path)
+            path.append(up)
 
     orchestrators = {parent for key, parent in parent_of.items()
                      if parent is not None and parts[key].role is SessionRole.DELEGATE}

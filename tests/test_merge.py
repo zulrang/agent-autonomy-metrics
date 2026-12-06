@@ -31,6 +31,8 @@ from tests.strategies import events as any_event
 from tests.strategies import turns as any_turn
 
 H = "0123456789abcdef"
+_ROLES_WITHOUT_PARENT = [SessionRole.ROOT, SessionRole.UNKNOWN]
+_ROLES_WITH_PARENT = [SessionRole.DELEGATE, SessionRole.SUBAGENT, SessionRole.UNKNOWN]
 
 
 def session(native, source=SourceKind.CLAUDE_CODE, *, role=SessionRole.ROOT, parent=None, continues=None,
@@ -197,10 +199,29 @@ class CombineTest(TempDirTestCase):
         self.assertEqual("workstation-a/hermes//h-1", fork_s.tree_key)
         self.assertFalse(sessions["workstation-a/hermes//h-1"].is_orchestrator)
 
-    def test_parent_cycles_terminate(self):
-        a = session("a", role=SessionRole.UNKNOWN, parent=ref("b"))
-        b = session("b", role=SessionRole.UNKNOWN, parent=ref("a"))
-        self.assertEqual(2, len(combine([a, b])))
+    @given(st.lists(st.tuples(st.none() | st.integers(0, 7), st.none() | st.integers(0, 7)).flatmap(
+        lambda links: st.tuples(st.sampled_from(_ROLES_WITHOUT_PARENT if links[0] is None else _ROLES_WITH_PARENT),
+                                st.just(links[0]), st.just(links[1]))), min_size=1, max_size=8))
+    def test_a_session_shares_its_tree_with_the_session_it_links_up_to(self, shape):
+        """Parent and `continues` links may form any graph, cycles and self-links included.
+        Every Session still lands in the same tree as the Session it links up to, and
+        each tree's key names a Session that is its own tree's root."""
+        n = len(shape)
+        link = lambda i: ref(f"s{i % n}") if i is not None else None
+        sessions = {s.key: s for s in combine(
+            [session(f"s{i}", role=role, parent=link(p), continues=link(c)) for i, (role, p, c) in enumerate(shape)])}
+        for s in sessions.values():
+            up = s.parent_key or s.continues_key
+            if up is not None:
+                self.assertEqual(sessions[up].tree_key, s.tree_key)
+            self.assertEqual(s.tree_key, sessions[s.tree_key].tree_key)
+
+    def test_a_parent_cycle_is_one_tree_rooted_at_its_smallest_key(self):
+        a = session("a", role=SessionRole.SUBAGENT, parent=ref("b"))
+        b = session("b", role=SessionRole.SUBAGENT, parent=ref("a"))
+        c = session("c", role=SessionRole.SUBAGENT, parent=ref("b"))
+        trees = {s.key: s.tree_key for s in combine([a, b, c])}
+        self.assertEqual({"workstation-a/claude_code//a"}, set(trees.values()))
 
 
 class MergeGoldenTest(TempDirTestCase):
