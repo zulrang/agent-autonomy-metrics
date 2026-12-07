@@ -19,7 +19,15 @@ from ..model import GhPost, Responder, SessionRef, SessionRole, SourceKind, Toke
 from ..privacy import Hasher
 from ..labelers import ResumeTarget
 from ..stop_reasons import is_labeler_prompt
-from .common import commit_shas_from, gh_post_from_command, modified_since, pr_refs_in, read_json_lines, to_utc
+from .common import (
+    WaitClock,
+    commit_shas_from,
+    gh_post_from_command,
+    modified_since,
+    pr_refs_in,
+    read_json_lines,
+    to_utc,
+)
 from .inputs import InputLog
 
 _UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -29,6 +37,10 @@ _TURN_START = {"turn_started", "task_started"}
 _TURN_END = {"turn_complete", "task_complete"}
 _TOOL_CALLS = {"function_call", "custom_tool_call", "local_shell_call"}
 _TOOL_OUTPUTS = {"function_call_output", "custom_tool_call_output"}
+# Calls whose time is not the tools' time (ADR-0046): a spawned agent's work is in its own Session,
+# and a question for a person waits on the person.
+_UNTIMED_TOOLS = frozenset({"spawn_agent", "send_input", "wait_agent", "wait", "close_agent", "resume_agent",
+                            "request_user_input"})
 
 
 def _text_of(value: Any) -> str:
@@ -118,6 +130,7 @@ class _Rollout:
     turn_start: Optional[datetime] = None
     turn_last: Optional[datetime] = None
     turn_tools: int = 0
+    clock: Optional[WaitClock] = None
     pending: Dict[str, _Pending] = field(default_factory=dict)
     compactions: Dict[str, int] = field(default_factory=lambda: {"line": 0, "event": 0, "item": 0})
     tokens: Optional[Tokens] = None
@@ -137,13 +150,15 @@ class _Rollout:
     def open_turn(self, at: datetime) -> None:
         self.close_turn()
         self.turn_start, self.turn_last, self.turn_tools = at, at, 0
+        self.clock = WaitClock(at)
 
     def close_turn(self, end: Optional[datetime] = None) -> None:
         if self.turn_start is not None:
             ended = max(end or self.turn_last or self.turn_start, self.turn_start)
-            self.turns.append(Turn(self.turn_start, ended, self.turn_tools))
+            waits = self.clock.waits(until=ended) if self.clock is not None else None
+            self.turns.append(Turn(self.turn_start, ended, self.turn_tools, waits=waits))
             self.seen(ended)
-        self.turn_start, self.turn_last = None, None
+        self.turn_start, self.turn_last, self.clock = None, None, None
 
     def touch(self, at: datetime) -> None:
         if self.turn_start is not None:
@@ -166,6 +181,8 @@ class _Rollout:
             if kind in _TURN_END and isinstance(payload.get("last_agent_message"), str) and payload["last_agent_message"]:
                 self.log.agent_text(payload["last_agent_message"], at)
             if kind == "turn_aborted":
+                if self.clock is not None:
+                    self.clock.abandon(at)
                 if payload.get("reason") == "interrupted":
                     self.log.interrupt(at, Responder.UNKNOWN)
                 else:
@@ -196,6 +213,8 @@ class _Rollout:
 
     def _agent_text(self, at: datetime, text: str) -> None:
         self.pr_refs.extend(pr_refs_in(text))
+        if self.clock is not None:
+            self.clock.output(at)
         if text:
             self.log.agent_text(text, at)
 
@@ -212,7 +231,14 @@ class _Rollout:
             if self.turn_start is not None:
                 self.turn_tools += 1
             self.pending[str(payload.get("call_id", ""))] = _Pending(at, _shell_command(payload))
+            if self.clock is not None:
+                self.clock.call_issued(at, str(payload.get("call_id", "")),
+                                       timed=str(payload.get("name", "")) not in _UNTIMED_TOOLS)
+        elif kind == "reasoning" and self.clock is not None:
+            self.clock.output(at)
         elif kind in _TOOL_OUTPUTS:
+            if self.clock is not None:
+                self.clock.call_returned(at, str(payload.get("call_id", "")))
             call = self.pending.pop(str(payload.get("call_id", "")), None)
             if call is not None and call.command:
                 result = _output_text(payload.get("output"))

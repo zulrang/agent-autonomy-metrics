@@ -157,6 +157,14 @@ _Avoid_: streak, unattended run
 Time spent inside turns, from turn start to turn end.
 _Avoid_: busy time, compute time
 
+**Inference wait**:
+The part of a turn spent waiting on the model: the time before each model output or tool call. Measured between transcript lines (ADR-0046).
+_Avoid_: model time, thinking time, LLM latency
+
+**Tool wait**:
+The part of a turn spent waiting on tools to run: the wall-clock span of each batch of overlapping tool calls, counted once. A batch that delegated to another agent, asked a person, or was held open by one adds nothing (ADR-0046).
+_Avoid_: tool time, execution time
+
 **Human latency**:
 Time a Stop spends waiting for a human to respond.
 _Avoid_: idle time, wait time

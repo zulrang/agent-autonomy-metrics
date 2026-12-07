@@ -50,7 +50,7 @@
   "repository": "h:7a38c3b10c35f3a2",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "legacy",
@@ -79,17 +79,21 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:00:12.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:01.000Z",
-    "tool_calls": 2
+    "tool_calls": 2,
+    "tool_seconds": 1.0
    },
    {
     "ended_at": "2026-11-20T09:01:45.000Z",
+    "inference_seconds": 5.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:01:40.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  }

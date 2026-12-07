@@ -172,3 +172,59 @@ class RecurringDecisionTest(unittest.TestCase):
         self.assertEqual(1, repeats, "repeat asks within a tree still count without a repository")
         found, _ = recurring_decisions(self.store(["example-org/a", "example-org/a", "example-org/b"]), self.window())
         self.assertEqual([("example-org/a", 2, 3)], [(d.repository, d.trees, d.asks) for d in found])
+
+
+class InferenceAndToolWaitsTest(unittest.TestCase):
+    """ADR-0046, docs/metrics.md item 12."""
+
+    HOSTS = ("host-a", "host-b")
+    WINDOW = (date(2026, 11, 1), date(2026, 11, 30))
+
+    def store_of(self, turns):
+        """One tree per host; `turns` is (host index, inference, tool) with None for an untimed turn."""
+        from agent_autonomy_metrics.metrics import Store, Tree
+        trees = {f"t{i}": Tree(f"t{i}", host, "claude_code", "example-org/a", at(0), "human", False)
+                 for i, host in enumerate(self.HOSTS)}
+        rows = [TurnRow(f"t{host}", at(i), at(i + 10), 1, inference, tool)
+                for i, (host, inference, tool) in enumerate(turns)]
+        return Store(trees, (), (), (), tuple(rows), (), (), ())
+
+    def values(self, store, dimension="all", group="all"):
+        from agent_autonomy_metrics.metrics import Window, inference_and_tool_waits
+        rows = inference_and_tool_waits(store, Window(*self.WINDOW))
+        return {r.measure: r.value for r in rows if (r.dimension, r.group) == (dimension, group)}
+
+    seconds = st.integers(0, 5000).map(lambda s: s / 10)
+    timed = st.tuples(st.integers(0, 1), seconds, seconds)
+    untimed = st.tuples(st.integers(0, 1), st.none(), st.none())
+
+    @given(st.lists(timed | untimed, max_size=12))
+    def test_the_share_is_the_ratio_of_the_timed_sums_and_untimed_turns_only_count_as_turns(self, turns):
+        got = self.values(self.store_of(turns))
+        if not turns:
+            self.assertEqual({}, got)
+            return
+        measured = [(i, t) for _, i, t in turns if i is not None]
+        inference, tool = sum(i for i, _ in measured), sum(t for _, t in measured)
+        self.assertEqual((len(turns), len(measured)), (got["turns"], got["timed_turns"]))
+        self.assertAlmostEqual(inference, got["inference_seconds"], places=6)
+        self.assertAlmostEqual(tool, got["tool_seconds"], places=6)
+        if inference + tool == 0:
+            self.assertIsNone(got["inference_share"])
+        else:
+            self.assertAlmostEqual(inference / (inference + tool), got["inference_share"], places=9)
+
+    @given(st.lists(timed | untimed, min_size=1, max_size=12))
+    def test_each_host_split_adds_up_to_the_overall_row(self, turns):
+        store = self.store_of(turns)
+        overall = self.values(store)
+        per_host = [self.values(store, "host", host) for host in self.HOSTS]
+        for measure in ("turns", "timed_turns", "inference_seconds", "tool_seconds"):
+            self.assertAlmostEqual(overall[measure], sum(h.get(measure, 0.0) for h in per_host), places=6)
+
+    def test_turns_outside_the_window_are_left_out(self):
+        from dataclasses import replace
+        store = self.store_of([(0, 1.0, 1.0)])
+        late = TurnRow("t0", at(0) + timedelta(days=60), at(0) + timedelta(days=60), 0, 5.0, 5.0)
+        both = replace(store, turns=store.turns + (late,))
+        self.assertEqual(1.0, self.values(both)["turns"])

@@ -39,12 +39,16 @@ from .common import (
     gh_post_from_command,
     modified_since,
     pr_refs_in,
+    WaitClock,
     read_json_lines,
     to_utc,
 )
 
 STRUCTURED_ASK_TOOL = "AskUserQuestion"
 INTERRUPT_PREFIX = "[Request interrupted by user"
+# Calls whose time is not the tools' time (ADR-0046): a subagent's work is in the subagent's own Session,
+# and a structured ask waits for a person.
+UNTIMED_TOOLS = frozenset({"Agent", "Task", STRUCTURED_ASK_TOOL})
 
 _ORIGIN_KIND = {"human": Responder.HUMAN, "peer": Responder.ORCHESTRATOR,
                 "task-notification": Responder.AUTOMATED}
@@ -162,6 +166,7 @@ class _Transcript:
     turn_last: Optional[datetime] = None
     turn_tools: int = 0
     turn_open: bool = False
+    clock: Optional[WaitClock] = None
     last_text: Optional[str] = None
     last_text_at: Optional[datetime] = None
     pending: Dict[str, _Pending] = field(default_factory=dict)
@@ -182,11 +187,28 @@ class _Transcript:
     def start_turn(self, at: datetime) -> None:
         self.end_turn()
         self.turn_start, self.turn_last, self.turn_tools, self.turn_open = at, at, 0, True
+        self.clock = WaitClock(at)
 
     def end_turn(self) -> None:
         if self.turn_start is not None and self.turn_last is not None:
-            self.turns.append(Turn(self.turn_start, max(self.turn_last, self.turn_start), self.turn_tools))
-        self.turn_start, self.turn_last, self.turn_open = None, None, False
+            ended = max(self.turn_last, self.turn_start)
+            waits = self.clock.waits(until=ended) if self.clock is not None else None
+            self.turns.append(Turn(self.turn_start, ended, self.turn_tools, waits=waits))
+        self.turn_start, self.turn_last, self.turn_open, self.clock = None, None, False, None
+
+    def output(self, at: datetime, message_id: str, final: bool) -> None:
+        if self.clock is not None:
+            self.clock.output(at, message_id, final)
+
+    def input(self, at: datetime) -> None:
+        if self.clock is not None:
+            self.clock.input(at)
+
+    def attachment(self, at: datetime) -> None:
+        """A background-task notification is sent with the model's next request. While the agent sits
+        idle after a finished reply it starts the wait for the reply to it."""
+        if self.clock is not None and not self.clock.awaiting_model:
+            self.clock.input(at)
 
     def touch(self, at: datetime) -> None:
         if self.turn_start is not None:
@@ -229,7 +251,9 @@ class _Transcript:
             if self.plain_ask_pending:
                 self._answer_last_plain_ask(at, responder)
         self.events.append(Intervention(at, kind, responder))
-        if kind is not InterventionKind.STEER:
+        if kind is InterventionKind.STEER:
+            self.input(at)
+        else:
             self.start_turn(at)
 
     def _answer_last_plain_ask(self, at: datetime, responder: Responder) -> None:
@@ -248,6 +272,8 @@ class _Transcript:
         tool_id = str(block.get("id", ""))
         self.turn_tools += 1
         self.pending[tool_id] = _Pending(name, at, block.get("input"), message_id)
+        if self.clock is not None:
+            self.clock.call_issued(at, tool_id, timed=name not in UNTIMED_TOOLS, message=message_id)
         if name == STRUCTURED_ASK_TOOL:
             text = structured_ask_text(block.get("input"))
             self.open_asks[tool_id] = (at, text)
@@ -261,11 +287,13 @@ class _Transcript:
                                    len(normalize_text(text)), None, Responder.UNKNOWN, None))
         self.open_asks.clear()
 
-    def forget_unanswered_calls(self, message_id: str) -> None:
+    def forget_unanswered_calls(self, message_id: str, at: datetime) -> None:
         """A new assistant message without a tool call means the agent moved on:
         calls still waiting will get no result (for example, the process was killed)."""
         if any(p.message_id != message_id for p in self.pending.values()):
             self.pending.clear()
+            if self.clock is not None:
+                self.clock.abandon(at)
 
     def ask_responder(self, line: Dict[str, Any]) -> Responder:
         """Who answered a structured ask. A `user_*` `permissionDecision.source` on the result line names the
@@ -275,9 +303,18 @@ class _Transcript:
             return Responder.HUMAN
         return Responder.HUMAN if self.entrypoint == "cli" else Responder.UNKNOWN
 
+    def held_open_by_human(self, line: Dict[str, Any]) -> bool:
+        """A person decided at a permission prompt, so the time since the call mixes in theirs (ADR-0046)."""
+        decision = line.get("permissionDecision")
+        if isinstance(decision, dict):
+            return permission_responder(decision.get("source")) is Responder.HUMAN
+        return _DENIAL_KIND.get(denial_kind(line)) is Responder.HUMAN
+
     def tool_result(self, line: Dict[str, Any], block: Dict[str, Any], at: datetime) -> None:
         tool_id = str(block.get("tool_use_id", ""))
         call = self.pending.pop(tool_id, None)
+        if self.clock is not None:
+            self.clock.call_returned(at, tool_id, timed=not self.held_open_by_human(line))
         result_text = _text_of(block)
         self.pr_refs.extend(pr_refs_in(result_text))
         if tool_id in self.open_asks:
@@ -316,11 +353,19 @@ def _usage(message: Dict[str, Any]) -> Optional[Tokens]:
                   get("cache_creation_input_tokens"))
 
 
+def _stop_reason(message: Any) -> Optional[str]:
+    return message.get("stop_reason") if isinstance(message, dict) else None
+
+
 def read_transcript(path: Path, salt: Hasher) -> Optional[CollectedSession]:
     t = _Transcript(salt)
     for number, line in read_json_lines(path):
         at = to_utc(line.get("timestamp"))
         kind = line.get("type")
+        if at is not None and kind == "attachment" and (
+                t.first_at is None or bool(line.get("isSidechain")) == t.sidechain):
+            t.attachment(at)
+            continue
         if at is None or kind not in ("user", "assistant", "system"):
             continue
         if t.first_at is None:
@@ -356,7 +401,8 @@ def read_transcript(path: Path, salt: Hasher) -> Optional[CollectedSession]:
                 t.has_cost = True
             message_id = str((message.get("id") if isinstance(message, dict) else None) or f"line-{number}")
             if not any(b.get("type") == "tool_use" for b in blocks):
-                t.forget_unanswered_calls(message_id)
+                t.forget_unanswered_calls(message_id, at)
+                t.output(at, message_id, _stop_reason(message) == "end_turn")
             for block in blocks:
                 if block.get("type") == "text":
                     t.last_text, t.last_text_at = str(block.get("text", "")), at

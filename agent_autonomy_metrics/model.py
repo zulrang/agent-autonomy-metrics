@@ -5,15 +5,17 @@ forbids cannot be built, written, or merged.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, Optional, Tuple, Union
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 # Version 2 lets a structured ask have no text hash (ADR-0044).
-KNOWN_SCHEMA_VERSIONS = frozenset({1, 2})
+# Version 3 gives a turn its inference and tool waits (ADR-0046).
+KNOWN_SCHEMA_VERSIONS = frozenset({1, 2, 3})
 
 HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -214,20 +216,51 @@ Event = Union[Assignment, Intervention, Ask, PermissionRequest]
 
 
 @dataclass(frozen=True)
+class Waits:
+    """Where a turn's wall-clock time went (ADR-0046): waiting on model inference, or on tools to run.
+
+    The rest of the turn is neither: time a human held a tool open, delegated subagent time, and
+    stretches a source can't attribute.
+    """
+
+    inference_seconds: float
+    tool_seconds: float
+
+    def __post_init__(self) -> None:
+        for name in ("inference_seconds", "tool_seconds"):
+            value = getattr(self, name)
+            _require(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value),
+                     f"waits.{name} must be a finite number")
+            _non_negative(value, f"waits.{name}")
+
+
+# Rounding slack when a source's sub-second sums are compared with a turn's length.
+WAITS_TOLERANCE_SECONDS = 1e-6
+
+
+@dataclass(frozen=True)
 class Turn:
-    """One agent turn. Usage is stored when the source reports it per turn (ADR-0026)."""
+    """One agent turn. Usage is stored when the source reports it per turn (ADR-0026).
+
+    `waits` is None when the source cannot time the turn, never zeros (ADR-0046).
+    """
 
     started_at: datetime
     ended_at: datetime
     tool_calls: int
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
+    waits: Optional[Waits] = None
 
     def __post_init__(self) -> None:
         _utc(self.started_at, "turn.started_at")
         _utc(self.ended_at, "turn.ended_at")
         _require(self.ended_at >= self.started_at, "a turn cannot end before it starts")
         _non_negative(self.tool_calls, "turn.tool_calls")
+        if self.waits is not None:
+            waited = self.waits.inference_seconds + self.waits.tool_seconds
+            _require(waited <= (self.ended_at - self.started_at).total_seconds() + WAITS_TOLERANCE_SECONDS,
+                     "a turn cannot wait longer than it lasts")
 
 
 @dataclass(frozen=True)
@@ -336,6 +369,8 @@ class SessionRecord:
         for sha in self.commit_shas:
             _require(SHA_PREFIX_RE.match(sha) is not None, "commit shas are lowercase hex")
         _require(self.schema_version in KNOWN_SCHEMA_VERSIONS, "unknown schema_version")
+        _require(self.schema_version >= 3 or all(t.waits is None for t in self.turns),
+                 "a record older than schema_version 3 has no turn waits")
         if self.privacy_level is PrivacyLevel.COUNTS_ONLY:
             _require(not self.events and not self.turns and not self.gh_posts
                      and self.branch_hash is None and not self.commit_shas,

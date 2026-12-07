@@ -134,7 +134,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 2,
   "source": "claude_code",
   "source_label": null,
@@ -172,38 +172,48 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:00:20.000Z",
+    "inference_seconds": 15.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:01.000Z",
-    "tool_calls": 3
+    "tool_calls": 3,
+    "tool_seconds": 4.0
    },
    {
     "ended_at": "2026-11-20T09:05:10.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:05:00.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T09:07:30.000Z",
+    "inference_seconds": 6.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:07:00.000Z",
-    "tool_calls": 2
+    "tool_calls": 2,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T09:14:00.000Z",
+    "inference_seconds": 90.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:12:00.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 30.0
    },
    {
     "ended_at": "2026-11-20T09:20:05.000Z",
+    "inference_seconds": 5.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:20:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -246,7 +256,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "subagent",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "claude_code",
   "source_label": null,
@@ -271,10 +281,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:00:40.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:30.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 1.0
    }
   ]
  },
@@ -323,7 +335,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "claude_code",
   "source_label": null,
@@ -350,17 +362,21 @@
   "turns": [
    {
     "ended_at": "2026-11-21T10:00:10.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-21T10:00:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-21T10:30:20.000Z",
+    "inference_seconds": 20.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-21T10:30:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -407,7 +423,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "claude_code",
   "source_label": null,
@@ -434,17 +450,21 @@
   "turns": [
    {
     "ended_at": "2026-11-22T14:01:00.000Z",
+    "inference_seconds": 60.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-22T14:00:00.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-22T14:02:05.000Z",
+    "inference_seconds": 5.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-22T14:02:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  }

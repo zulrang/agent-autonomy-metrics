@@ -72,6 +72,22 @@ class ReportGoldenTest(TempDirTestCase):
         assert_golden(self, "report/metrics.csv", metrics_csv(report))
         assert_golden(self, "report/report.html", render_html(report, "repository"))
 
+    def test_a_store_merged_before_turn_waits_reads_as_untimed(self):
+        import sqlite3
+        _, db, report = self.build()
+        timed = [r for r in report.rows if r.item == 12 and r.measure == "timed_turns" and r.dimension == "all"]
+        self.assertTrue(timed and all(r.value > 0 for r in timed))
+        conn = sqlite3.connect(str(db))
+        try:
+            conn.execute("ALTER TABLE turns DROP COLUMN inference_seconds")
+            conn.execute("ALTER TABLE turns DROP COLUMN tool_seconds")
+            conn.commit()
+        finally:
+            conn.close()
+        store = load_store(db)
+        self.assertTrue(store.turns)
+        self.assertEqual({(None, None)}, {(t.inference_seconds, t.tool_seconds) for t in store.turns})
+
     def test_report_is_self_contained_and_has_no_script(self):
         config, db, report = self.build()
         written = write_report(report, db, self.tmp / "report")
