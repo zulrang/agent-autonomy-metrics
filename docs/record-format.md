@@ -1,6 +1,6 @@
-# Record format (schema version 2)
+# Record format (schema version 3)
 
-A batch file (`<destination_dir>/<host_label>/<YYYY-MM-DD>.jsonl`, ADR-0019) holds one JSON object per line. Every line has `record` (its type) and `schema_version` (ADR-0038). Collectors write version 2. The merge also reads version 1, which differs only in that every ask has a `text_hash`. The code that writes and reads these lines is `agent_autonomy_metrics/records.py`, and the types it validates against are in `agent_autonomy_metrics/model.py`.
+A batch file (`<destination_dir>/<host_label>/<YYYY-MM-DD>.jsonl`, ADR-0019) holds one JSON object per line. Every line has `record` (its type) and `schema_version` (ADR-0038). Collectors write version 3. The merge also reads versions 1 and 2. Version 2 differs from 1 in that a structured ask may have no `text_hash` (ADR-0044). Version 3 differs from 2 in that a turn carries `inference_seconds` and `tool_seconds` (ADR-0046). The code that writes and reads these lines is `agent_autonomy_metrics/records.py`, and the types it validates against are in `agent_autonomy_metrics/model.py`.
 
 No record holds conversation text, a raw path, a branch name, a hostname or a GitHub login (ADR-0012, ADR-0029).
 
@@ -24,7 +24,7 @@ The latest known state of one contributing record of a Session. Natural key: `ho
 | `commit_shas` | Commit SHAs seen in git command output, for head-SHA linking. |
 | `gh_posts` | GitHub posting calls seen in the transcript: time, target PR, and the comments or reviews they returned, as `<comment kind>:<id>`, because each kind numbers its IDs separately (ADR-0015). |
 | `events` | Interaction events in time order (ADR-0011). See below. |
-| `turns` | Turn start and end, tool calls, and per-turn tokens when the source reports them. |
+| `turns` | Turn start and end, tool calls, per-turn tokens when the source reports them, and the turn's waits. See below. |
 | `summary` | Counters that survive `counts-only`. Keys are `<kind>.<responder>`. |
 
 Event kinds:
@@ -33,6 +33,8 @@ Event kinds:
 - `intervention`: `intervention` (`answer`, `steer`, `interrupt`, `follow_up`) and `responder`.
 - `ask`: `ask_type` (`structured` or `plain_text`), `text_hash` (null on a structured ask with nothing that names its question, and then `length` is 0, ADR-0044), `length`, `classifier_version` (plain-text asks only), `responder` (who answered) and `answered_at`.
 - `permission_request`: `tool`, `outcome` (`approved`, `denied`, `unknown`), `responder` (who decided) and `decided_at`. A permission decision is an Intervention. It is recorded once, here.
+
+Turn waits (version 3): `inference_seconds` is the time the turn spent waiting on model inference and `tool_seconds` the time it spent waiting on tools to run, in seconds rounded down to the millisecond. Together they never exceed the turn's length. They are both `null` when the source cannot time the turn (Cursor, T3 Code's own projection turns, and every record written before version 3); exactly one being `null` is invalid. A version 1 or 2 line has neither field and decodes with no waits. How a source computes them is in `docs/extraction.md`, and why in ADR-0046.
 
 ## `pr`
 
@@ -55,7 +57,7 @@ A second run on the same date replaces that date's batch. Records the earlier ru
 | `sessions` | Session, after joining contributing records. Includes `tree_key`, `is_orchestrator` and the counters. `tree_key` is the Session reached by following `parent` (else `continues`) links up. If those links loop, the loop's smallest Session key is the tree's root, so the loop and every Session below it form one tree. The links themselves are kept as recorded. |
 | `session_counts` | Counter (`family`, `kind`, `responder`, `n`) of a Session. |
 | `events` | Interaction event. |
-| `turns` | Turn. |
+| `turns` | Turn, with nullable `inference_seconds` and `tool_seconds` (ADR-0046). |
 | `prs`, `findings`, `comments` | PR, Bugbot finding, and PR comment or review with its attribution (ADR-0015). |
 | `links` | PR to Session tree link with its link method (ADR-0016). |
 
