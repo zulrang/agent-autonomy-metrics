@@ -33,6 +33,7 @@ from agent_autonomy_metrics.model import (
     SourceStatus,
     Tokens,
     Turn,
+    Waits,
 )
 from agent_autonomy_metrics.sessions import summarize
 
@@ -74,8 +75,12 @@ events = st.one_of(
 @st.composite
 def turns(draw):
     start = draw(times)
-    return Turn(start, start + timedelta(seconds=draw(st.integers(0, 3600))), draw(st.integers(0, 50)),
-                draw(st.none() | st.integers(0, 10**6)), draw(st.none() | st.integers(0, 10**6)))
+    seconds = draw(st.integers(0, 3600))
+    inference = draw(st.integers(0, seconds * 1000)) / 1000
+    tool = draw(st.integers(0, seconds * 1000 - round(inference * 1000))) / 1000
+    waits = draw(st.none() | st.just(Waits(inference, tool)))
+    return Turn(start, start + timedelta(seconds=seconds), draw(st.integers(0, 50)),
+                draw(st.none() | st.integers(0, 10**6)), draw(st.none() | st.integers(0, 10**6)), waits)
 
 
 @st.composite

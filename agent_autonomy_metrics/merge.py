@@ -49,7 +49,8 @@ CREATE TABLE events (
 );
 CREATE TABLE turns (
   session_key TEXT NOT NULL, seq INTEGER NOT NULL, started_at TEXT NOT NULL, ended_at TEXT NOT NULL,
-  tool_calls INTEGER NOT NULL, input_tokens INTEGER, output_tokens INTEGER, PRIMARY KEY (session_key, seq)
+  tool_calls INTEGER NOT NULL, input_tokens INTEGER, output_tokens INTEGER, inference_seconds REAL,
+  tool_seconds REAL, PRIMARY KEY (session_key, seq)
 );
 CREATE TABLE prs (
   pr_key TEXT PRIMARY KEY, host_label TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL,
@@ -150,8 +151,10 @@ def _write_session(db: sqlite3.Connection, s: Session) -> None:
             db.execute("INSERT INTO session_counts VALUES (?,?,?,?,?)", (s.key, family, kind, responder, n))
     db.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                    [_event_row(s.key, i, e) for i, e in enumerate(s.events)])
-    db.executemany("INSERT INTO turns VALUES (?,?,?,?,?,?,?)",
-                   [(s.key, i, _t(t.started_at), _t(t.ended_at), t.tool_calls, t.input_tokens, t.output_tokens)
+    db.executemany("INSERT INTO turns VALUES (?,?,?,?,?,?,?,?,?)",
+                   [(s.key, i, _t(t.started_at), _t(t.ended_at), t.tool_calls, t.input_tokens, t.output_tokens,
+                     None if t.waits is None else t.waits.inference_seconds,
+                     None if t.waits is None else t.waits.tool_seconds)
                     for i, t in enumerate(s.turns)])
 
 

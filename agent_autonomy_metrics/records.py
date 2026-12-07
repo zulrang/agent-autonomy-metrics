@@ -39,6 +39,7 @@ from .model import (
     SourceStatus,
     Tokens,
     Turn,
+    Waits,
     format_time,
     parse_time,
 )
@@ -68,6 +69,26 @@ def _pref(data) -> Optional[SessionRef]:
     if data is None:
         return None
     return SessionRef(SourceKind(data["source"]), data["native_id"], data.get("source_label"))
+
+
+def _encode_turn(t: Turn, schema_version: int) -> Dict[str, Any]:
+    out = {"started_at": _t(t.started_at), "ended_at": _t(t.ended_at), "tool_calls": t.tool_calls,
+           "input_tokens": t.input_tokens, "output_tokens": t.output_tokens}
+    if schema_version >= 3:
+        out["inference_seconds"] = None if t.waits is None else t.waits.inference_seconds
+        out["tool_seconds"] = None if t.waits is None else t.waits.tool_seconds
+    return out
+
+
+def _decode_turn(d: Dict[str, Any], schema_version: int) -> Turn:
+    waits = None
+    if schema_version >= 3:
+        inference, tool = d["inference_seconds"], d["tool_seconds"]
+        if (inference is None) != (tool is None):
+            raise ValueError("a turn has both waits or neither")
+        waits = None if inference is None else Waits(float(inference), float(tool))
+    return Turn(parse_time(d["started_at"]), parse_time(d["ended_at"]), int(d["tool_calls"]),
+                d["input_tokens"], d["output_tokens"], waits)
 
 
 def _encode_event(event: Event) -> Dict[str, Any]:
@@ -135,8 +156,7 @@ def _encode_session(r: SessionRecord) -> Dict[str, Any]:
         "commit_shas": list(r.commit_shas),
         "gh_posts": [{"at": _t(p.at), "pr": p.pr, "refs": list(p.refs)} for p in r.gh_posts],
         "events": [_encode_event(e) for e in r.events],
-        "turns": [{"started_at": _t(t.started_at), "ended_at": _t(t.ended_at), "tool_calls": t.tool_calls,
-                   "input_tokens": t.input_tokens, "output_tokens": t.output_tokens} for t in r.turns],
+        "turns": [_encode_turn(t, r.schema_version) for t in r.turns],
         "summary": {
             "assignment_responder": None if s.assignment_responder is None else s.assignment_responder.value,
             "interventions": dict(s.interventions),
@@ -177,8 +197,7 @@ def _decode_session(d: Dict[str, Any]) -> SessionRecord:
         commit_shas=tuple(d["commit_shas"]),
         gh_posts=tuple(GhPost(parse_time(p["at"]), p["pr"], tuple(p["refs"])) for p in d["gh_posts"]),
         events=tuple(_decode_event(e) for e in d["events"]),
-        turns=tuple(Turn(parse_time(t["started_at"]), parse_time(t["ended_at"]), int(t["tool_calls"]),
-                         t["input_tokens"], t["output_tokens"]) for t in d["turns"]),
+        turns=tuple(_decode_turn(t, d["schema_version"]) for t in d["turns"]),
         summary=SessionSummary(
             assignment_responder=None if s["assignment_responder"] is None else Responder(s["assignment_responder"]),
             interventions=dict(s["interventions"]),

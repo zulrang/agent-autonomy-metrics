@@ -198,5 +198,31 @@ class HermesWaitsTest(TempDirTestCase):
         self.assertEqual((inference, t[2] - t[0]), waits_of(turn))
 
 
+    @given(st.integers(0, 300), st.integers(0, 900), st.sampled_from([
+        "Command required approval (x) and was approved by the user",
+        "BLOCKED: User denied this command.",
+        "BLOCKED: Command timed out without user response. Silence is not consent."]))
+    def test_a_call_a_person_held_at_an_approval_prompt_adds_no_tool_wait(self, before, held, text):
+        session = self.build([
+            (0, "user", "go", None, None),
+            (before, "assistant", "", None, self.calls(("a", "terminal"))),
+            (before + held, "tool", text, "a", None),
+            (before + held + 2, "assistant", "done", None, None),
+        ])
+        [turn] = session.turns
+        self.assertEqual((before + 2, 0), waits_of(turn))
+
+    @given(st.integers(0, 300), st.integers(0, 900))
+    def test_a_call_a_rule_approved_counts_as_tool_time(self, before, run):
+        text = "Command was flagged (x) and auto-approved by the command_allowlist entry."
+        session = self.build([
+            (0, "user", "go", None, None),
+            (before, "assistant", "", None, self.calls(("a", "terminal"))),
+            (before + run, "tool", text, "a", None),
+        ])
+        [turn] = session.turns
+        self.assertEqual((before, run), waits_of(turn))
+
+
 if __name__ == "__main__":
     unittest.main()

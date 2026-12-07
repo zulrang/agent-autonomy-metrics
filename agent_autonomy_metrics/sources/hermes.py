@@ -184,6 +184,12 @@ def permission_from(content: str) -> Optional[Tuple[PermissionOutcome, Responder
     return None
 
 
+def waited_on_a_person(found: Optional[Tuple[PermissionOutcome, Responder]]) -> bool:
+    """A person at an approval prompt held the call open, or the prompt timed out waiting for one, so the
+    call's span mixes in their time (ADR-0046). A rule or a model deciding adds none."""
+    return found is not None and (found[1] is Responder.HUMAN or found[0] is PermissionOutcome.UNKNOWN)
+
+
 def is_interrupt(role: str, content: str, metadata: Dict[str, Any]) -> bool:
     text = content.strip()
     if role == "assistant" and metadata.get("interrupted") is True:
@@ -425,8 +431,7 @@ class _Fold:
         output = result.get("output") if isinstance(result.get("output"), str) else m.content
         found = permission_from(m.content)
         if self.clock is not None:
-            # A person at an approval prompt held the call open, so its span mixes in their time (ADR-0046).
-            self.clock.call_returned(m.at, m.tool_call_id, timed=not (found and found[1] is Responder.HUMAN))
+            self.clock.call_returned(m.at, m.tool_call_id, timed=not waited_on_a_person(found))
         if m.tool_call_id in self.open_asks or name == CLARIFY_TOOL:
             self.clarify_result(m, result)
             return

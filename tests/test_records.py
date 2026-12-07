@@ -1,5 +1,6 @@
 import json
 import unittest
+from dataclasses import replace
 from datetime import timedelta
 
 from hypothesis import given
@@ -73,3 +74,45 @@ class TurnWaitsTest(unittest.TestCase):
         for waits in ((value, 0), (0, value)):
             with self.assertRaises(ValueError):
                 Waits(*waits)
+
+
+class SchemaVersionThreeTest(unittest.TestCase):
+    """ADR-0038, ADR-0046: version 3 lines decode and encode back unchanged, and older lines never gain waits."""
+
+    lines = json.loads((FIXTURES / "records" / "schema-v3-claude-code-and-cursor.json").read_text(encoding="utf-8"))
+    turns = [(i, j) for i, line in enumerate(lines) for j in range(len(line["turns"]))]
+
+    def test_version_3_records_decode_and_encode_back_unchanged(self):
+        for line in self.lines:
+            self.assertEqual(3, line["schema_version"])
+            self.assertEqual(line, encode(decode(line)))
+
+    def test_the_fixture_holds_timed_and_untimed_turns(self):
+        waits = {t["inference_seconds"] is None for line in self.lines for t in line["turns"]}
+        self.assertEqual({True, False}, waits)
+
+    @given(st.sampled_from(range(len(lines))), st.sampled_from([1, 2]))
+    def test_a_line_older_than_version_3_decodes_without_waits(self, index, version):
+        line = json.loads(json.dumps(self.lines[index]))
+        for t in line["turns"]:
+            del t["inference_seconds"], t["tool_seconds"]
+        line["schema_version"] = version
+        record = decode(line)
+        self.assertTrue(all(t.waits is None for t in record.turns))
+        self.assertEqual(line, encode(record))
+
+    @given(st.sampled_from(turns), st.booleans())
+    def test_a_version_3_turn_with_exactly_one_wait_is_invalid(self, picked, drop_inference):
+        i, j = picked
+        line = json.loads(json.dumps(self.lines[i]))
+        turn = line["turns"][j]
+        turn["inference_seconds" if drop_inference else "tool_seconds"] = None
+        turn["tool_seconds" if drop_inference else "inference_seconds"] = 0.0
+        with self.assertRaisesRegex(ValueError, "both waits or neither"):
+            decode(line)
+
+    def test_a_record_older_than_version_3_cannot_carry_waits(self):
+        record = decode(self.lines[0])
+        self.assertTrue(any(t.waits is not None for t in record.turns))
+        with self.assertRaisesRegex(ValueError, "turn waits"):
+            replace(record, schema_version=2)

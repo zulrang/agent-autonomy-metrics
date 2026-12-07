@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from agent_autonomy_metrics.model import (
     SourceKind,
     Tokens,
     Turn,
+    Waits,
     utc,
 )
 from agent_autonomy_metrics.sessions import combine, summarize
@@ -233,7 +235,8 @@ class MergeGoldenTest(TempDirTestCase):
                      Intervention(utc(2026, 11, 1, 9, 25), InterventionKind.ANSWER, Responder.HUMAN)]
         write_batch(out, "workstation-a", date(2026, 11, 2), [
             session("thread-1", SourceKind.T3_CODE, provider_ref=ref("cc-1"), events=t3_events),
-            session("cc-1", turns=[Turn(utc(2026, 11, 1, 9), utc(2026, 11, 1, 9, 19), 6, 1200, 300)],
+            session("cc-1", turns=[Turn(utc(2026, 11, 1, 9), utc(2026, 11, 1, 9, 19), 6, 1200, 300,
+                                          Waits(660.0, 480.0))],
                     branch_hash=H, cost_usd=0.42),
         ])
         write_batch(out, "workstation-b", date(2026, 11, 2), [
@@ -242,3 +245,19 @@ class MergeGoldenTest(TempDirTestCase):
         ])
         merge(out, self.tmp / "merged.sqlite")
         assert_golden(self, "merge/basic.json", dump_database(self.tmp / "merged.sqlite"))
+
+
+class MergedTurnWaitsTest(TempDirTestCase):
+    @given(st.lists(any_turn(), max_size=4))
+    def test_the_turns_table_holds_each_turns_waits_or_null(self, turns):
+        out = self.tmp / "out"
+        db_path = self.tmp / "merged.sqlite"
+        write_batch(out, "workstation-a", date(2026, 11, 2), [session("cc-1", turns=turns)])
+        merge(out, db_path)
+        db = sqlite3.connect(str(db_path))
+        try:
+            rows = db.execute("SELECT inference_seconds, tool_seconds FROM turns ORDER BY seq").fetchall()
+        finally:
+            db.close()
+        self.assertEqual([(None, None) if t.waits is None else (t.waits.inference_seconds, t.waits.tool_seconds)
+                          for t in turns], rows)

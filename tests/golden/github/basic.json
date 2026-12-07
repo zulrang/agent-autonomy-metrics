@@ -146,7 +146,7 @@
   "number": 12,
   "record": "pr",
   "repository": "example-org/example-repo",
-  "schema_version": 2,
+  "schema_version": 3,
   "source": "github",
   "state": "open"
  },
@@ -175,7 +175,7 @@
   "number": 13,
   "record": "pr",
   "repository": "example-org/example-repo",
-  "schema_version": 2,
+  "schema_version": 3,
   "source": "github",
   "state": "merged"
  },
@@ -204,7 +204,7 @@
   "number": 14,
   "record": "pr",
   "repository": "example-org/example-repo",
-  "schema_version": 2,
+  "schema_version": 3,
   "source": "github",
   "state": "closed"
  },
@@ -222,7 +222,7 @@
   "number": 3,
   "record": "pr",
   "repository": "example-user/side-repo",
-  "schema_version": 2,
+  "schema_version": 3,
   "source": "github",
   "state": "merged"
  }

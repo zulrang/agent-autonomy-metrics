@@ -144,12 +144,14 @@
  "turns": [
   {
    "ended_at": "2026-11-01T09:19:00.000Z",
+   "inference_seconds": 660.0,
    "input_tokens": 1200,
    "output_tokens": 300,
    "seq": 0,
    "session_key": "workstation-a/claude_code//cc-1",
    "started_at": "2026-11-01T09:00:00.000Z",
-   "tool_calls": 6
+   "tool_calls": 6,
+   "tool_seconds": 480.0
   }
  ]
 }

@@ -116,7 +116,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -151,31 +151,39 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:00:05.000Z",
+    "inference_seconds": 4.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:01.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T09:12:05.000Z",
+    "inference_seconds": 24.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:01:00.000Z",
-    "tool_calls": 5
+    "tool_calls": 5,
+    "tool_seconds": 15.0
    },
    {
     "ended_at": "2026-11-20T09:13:35.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:13:20.000Z",
-    "tool_calls": 2
+    "tool_calls": 2,
+    "tool_seconds": 5.0
    },
    {
     "ended_at": "2026-11-20T09:16:50.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:16:40.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -210,7 +218,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -233,10 +241,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:50:50.000Z",
+    "inference_seconds": 49.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:50:01.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -295,7 +305,7 @@
   "repository": "h:be34b29ec6759641",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 2,
   "source": "hermes",
   "source_label": "default",
@@ -323,31 +333,39 @@
   "turns": [
    {
     "ended_at": "2026-11-20T10:23:30.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T10:23:21.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T10:26:40.000Z",
+    "inference_seconds": 179.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T10:23:40.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 1.0
    },
    {
     "ended_at": "2026-11-20T10:28:30.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T10:28:20.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T10:31:40.000Z",
+    "inference_seconds": 100.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T10:30:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -378,7 +396,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -401,10 +419,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T11:30:50.000Z",
+    "inference_seconds": 49.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T11:30:01.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -429,7 +449,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -472,7 +492,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -567,7 +587,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -596,45 +616,57 @@
   "turns": [
    {
     "ended_at": "2026-11-20T12:00:10.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:00:01.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:00:30.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:00:20.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:00:40.000Z",
+    "inference_seconds": 0.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:00:40.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:00:50.000Z",
+    "inference_seconds": 0.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:00:50.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:01:00.000Z",
+    "inference_seconds": 0.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:01:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:01:50.000Z",
+    "inference_seconds": 20.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:01:20.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 10.0
    }
   ]
  },
@@ -665,7 +697,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -688,10 +720,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T11:40:10.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T11:40:01.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -726,7 +760,7 @@
   "repository": null,
   "role": "unknown",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -749,10 +783,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:00:41.000Z",
+    "inference_seconds": 0.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:41.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -795,7 +831,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -821,24 +857,30 @@
   "turns": [
    {
     "ended_at": "2026-11-20T12:16:50.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:16:41.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:17:10.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:17:00.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    },
    {
     "ended_at": "2026-11-20T12:17:30.000Z",
+    "inference_seconds": 10.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T12:17:20.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -885,7 +927,7 @@
   "repository": "h:fa2edba30655d97e",
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 2,
   "source": "hermes",
   "source_label": "default",
@@ -912,17 +954,21 @@
   "turns": [
    {
     "ended_at": "2026-11-20T10:58:20.000Z",
+    "inference_seconds": 98.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T10:56:41.000Z",
-    "tool_calls": 1
+    "tool_calls": 1,
+    "tool_seconds": 1.0
    },
    {
     "ended_at": "2026-11-20T11:05:00.000Z",
+    "inference_seconds": 190.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T11:01:50.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -957,7 +1003,7 @@
   "repository": null,
   "role": "delegate",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -980,10 +1026,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T11:02:10.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T11:02:01.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  },
@@ -1026,7 +1074,7 @@
   "repository": "h:68aef8e5a05004fa",
   "role": "delegate",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -1051,10 +1099,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T09:00:45.000Z",
+    "inference_seconds": 22.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T09:00:20.000Z",
-    "tool_calls": 2
+    "tool_calls": 2,
+    "tool_seconds": 1.0
    }
   ]
  },
@@ -1085,7 +1135,7 @@
   "repository": null,
   "role": "root",
   "salt_epoch": "099b2e66",
-  "schema_version": 2,
+  "schema_version": 3,
   "segments": 1,
   "source": "hermes",
   "source_label": "default",
@@ -1108,10 +1158,12 @@
   "turns": [
    {
     "ended_at": "2026-11-20T11:38:30.000Z",
+    "inference_seconds": 9.0,
     "input_tokens": null,
     "output_tokens": null,
     "started_at": "2026-11-20T11:38:21.000Z",
-    "tool_calls": 0
+    "tool_calls": 0,
+    "tool_seconds": 0.0
    }
   ]
  }

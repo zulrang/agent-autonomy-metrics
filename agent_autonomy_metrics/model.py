@@ -12,9 +12,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, Optional, Tuple, Union
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 # Version 2 lets a structured ask have no text hash (ADR-0044).
-KNOWN_SCHEMA_VERSIONS = frozenset({1, 2})
+# Version 3 gives a turn its inference and tool waits (ADR-0046).
+KNOWN_SCHEMA_VERSIONS = frozenset({1, 2, 3})
 
 HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -368,6 +369,8 @@ class SessionRecord:
         for sha in self.commit_shas:
             _require(SHA_PREFIX_RE.match(sha) is not None, "commit shas are lowercase hex")
         _require(self.schema_version in KNOWN_SCHEMA_VERSIONS, "unknown schema_version")
+        _require(self.schema_version >= 3 or all(t.waits is None for t in self.turns),
+                 "a record older than schema_version 3 has no turn waits")
         if self.privacy_level is PrivacyLevel.COUNTS_ONLY:
             _require(not self.events and not self.turns and not self.gh_posts
                      and self.branch_hash is None and not self.commit_shas,
