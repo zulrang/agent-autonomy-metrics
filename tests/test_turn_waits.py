@@ -94,6 +94,32 @@ class ClaudeCodeWaitsTest(TempDirTestCase):
         [turn] = session.turns
         self.assertEqual((10, 0), waits_of(turn))
 
+    @given(st.integers(0, 300), st.integers(1, 100000), st.integers(0, 300))
+    def test_idle_after_a_finished_reply_is_not_inference_until_the_notification_arrives(self, first, idle, reply):
+        def stopped(seconds, block, reason, message_id):
+            line = self.line("assistant", seconds, [block])
+            line["message"].update(id=message_id, stop_reason=reason)
+            return line
+        notified = first + 2 + idle
+        lines = [
+            self.line("user", 0, "go", promptSource="typed"),
+            stopped(first, {"type": "thinking", "thinking": "x"}, "end_turn", "r1"),
+            stopped(first + 2, {"type": "text", "text": "started it in the background"}, "end_turn", "r1"),
+            {"type": "attachment", "timestamp": stamp(notified), "sessionId": "s-w", "attachment": {"type": "task"}},
+            stopped(notified + reply, {"type": "text", "text": "it finished"}, "end_turn", "r2"),
+        ]
+        [turn] = self.read(lines).turns
+        self.assertEqual((first + 2 + reply, 0), waits_of(turn))
+
+    def test_an_attachment_in_the_middle_of_inference_changes_nothing(self):
+        lines = [
+            self.line("user", 0, "go", promptSource="typed"),
+            {"type": "attachment", "timestamp": stamp(5), "sessionId": "s-w", "attachment": {"type": "task"}},
+            self.line("assistant", 20, [{"type": "text", "text": "hi"}]),
+        ]
+        [turn] = self.read(lines).turns
+        self.assertEqual((20, 0), waits_of(turn))
+
 
 class CodexWaitsTest(TempDirTestCase):
     def line(self, seconds, kind, payload):
@@ -222,6 +248,29 @@ class HermesWaitsTest(TempDirTestCase):
         ])
         [turn] = session.turns
         self.assertEqual((before, run), waits_of(turn))
+
+    @given(st.integers(0, 300), st.integers(1, 3_000_000), st.integers(0, 300))
+    def test_deliveries_appended_long_after_a_finished_reply_are_not_inference(self, reply, delay, again):
+        session = self.build([
+            (0, "user", "go", None, None),
+            (reply, "assistant", "done", None, None),
+            (reply + delay, "assistant", "a cron delivery", None, None),
+            (reply + delay + again, "assistant", "another delivery", None, None),
+        ])
+        [turn] = session.turns
+        self.assertEqual((reply, 0), waits_of(turn))
+
+    @given(st.integers(0, 300), st.integers(1, 100000), st.integers(0, 300))
+    def test_a_steer_after_a_finished_reply_starts_inference_again(self, reply, idle, answer):
+        steer = reply + idle
+        session = self.build([
+            (0, "user", "go", None, None),
+            (reply, "assistant", "done", None, None),
+            (steer, "user", "also this", None, None),
+            (steer + answer, "assistant", "ok", None, None),
+        ])
+        # the steer is a follow-up turn here when no display kind marks it, so it starts its own turn
+        self.assertEqual(reply + answer, sum(waits_of(t)[0] for t in session.turns))
 
 
 if __name__ == "__main__":

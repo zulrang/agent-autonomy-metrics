@@ -182,6 +182,48 @@ class WaitClockTest(unittest.TestCase):
         waits = drive(common.WaitClock(_at(10_000)), ops, flip=lambda ms: 10_000 - ms).waits()
         self.assertEqual((0, 0), (waits.inference_seconds, waits.tool_seconds))
 
+    @given(clock_runs(with_abandon=False), st.integers(1, 5000), st.lists(st.integers(0, 5000), max_size=6))
+    def test_output_nobody_asked_for_after_a_final_reply_adds_nothing(self, ops, idle, later):
+        clock = run_clock(ops)
+        for call in list(clock._open):
+            clock.call_returned(clock._last, call)
+        now = clock._last
+        clock.output(now, "m", final=True)
+        before = clock.waits()
+        for gap in later:
+            now += timedelta(milliseconds=idle + gap)
+            clock.output(now, "other")
+        self.assertEqual(before, clock.waits())
+
+    @given(st.integers(0, 5000), st.lists(st.integers(0, 5000), min_size=1, max_size=6))
+    def test_later_lines_of_the_reply_that_just_ended_still_count(self, first, gaps):
+        clock = common.WaitClock(_at(0))
+        clock.output(_at(first), "m", final=True)
+        now = first
+        for gap in gaps:
+            now += gap
+            clock.output(_at(now), "m", final=True)
+        self.assertAlmostEqual(now / 1000, clock.waits().inference_seconds, places=6)
+
+    @given(st.integers(0, 5000), st.integers(1, 5000), st.integers(0, 5000))
+    def test_an_input_after_a_final_reply_starts_inference_from_the_input(self, first, idle, reply):
+        clock = common.WaitClock(_at(0))
+        clock.output(_at(first), "m", final=True)
+        clock.input(_at(first + idle))
+        clock.output(_at(first + idle + reply), "n", final=True)
+        self.assertAlmostEqual((first + reply) / 1000, clock.waits().inference_seconds, places=6)
+
+    @given(st.integers(0, 5000), st.integers(1, 5000), st.integers(0, 5000), st.integers(0, 5000))
+    def test_a_tool_result_after_a_final_reply_asks_for_inference_again(self, first, idle, run, reply):
+        clock = common.WaitClock(_at(0))
+        clock.output(_at(first), "m", final=True)
+        clock.call_issued(_at(first + idle), "c")       # no inference: nobody asked for this call
+        clock.call_returned(_at(first + idle + run), "c")
+        clock.output(_at(first + idle + run + reply), "n")
+        waits = clock.waits()
+        self.assertAlmostEqual((first + reply) / 1000, waits.inference_seconds, places=6)
+        self.assertAlmostEqual(run / 1000, waits.tool_seconds, places=6)
+
     def test_overlapping_calls_count_once_and_a_gap_between_batches_is_inference(self):
         clock = common.WaitClock(_at(0))
         clock.call_issued(_at(1000), "a")      # 1s inference

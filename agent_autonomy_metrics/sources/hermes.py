@@ -383,6 +383,8 @@ class _Fold:
             self.events.append(Intervention(m.at, InterventionKind.STEER,
                                             Responder.ORCHESTRATOR if relayed else Responder.HUMAN))
             self.touch(m.at)
+            if self.clock is not None:
+                self.clock.input(m.at)
             return
         self.end_turn()
         self.close_plain_ask()
@@ -414,7 +416,7 @@ class _Fold:
             if clarify is not None:
                 self.open_asks[call_id] = (m.at, structured_ask_text(clarify_questions(clarify)))
         if not m.tool_calls and self.clock is not None:
-            self.clock.output(m.at)
+            self.clock.output(m.at, str(m.id), final=True)
         if m.tool_calls:
             self.last_text = None
         elif m.content.strip():

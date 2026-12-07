@@ -99,8 +99,12 @@ class WaitClock:
 
     A source's fold drives it with the turn's events in line order. It does no I/O.
 
-    - Between a turn's start (or a batch's end) and the next model output or tool call, the time
-      is an inference wait.
+    - Inference is time from an input to the model (the turn's start, a tool batch's end, a
+      notification, a steer) to the model's next output or tool call. The clock is **live** from an
+      input until a reply is marked final. Output that arrives while it is not live, with no input
+      asking for it (a delivery appended long after a finished reply), adds nothing.
+    - Later lines of the reply that just ended (the same `message`) still count, because a harness
+      may write one reply as several lines.
     - Tool calls that overlap form one batch. The batch's wall-clock span, from the first call
       issued to the last result returned, is one tool wait, so overlapping calls count once.
     - A batch marked `timed=False` (a delegation to a subagent, a question for a person, a result
@@ -119,26 +123,48 @@ class WaitClock:
         self._open: Set[str] = set()
         self._batch_start = at
         self._excluded = False
+        self._live = True
+        self._ended: Optional[str] = None
         self._spans: List[Tuple[datetime, datetime, bool]] = []  # (start, end, is_tool)
 
     def _tick(self, at: datetime) -> datetime:
         self._last = max(self._last, at)
         return self._last
 
+    @property
+    def awaiting_model(self) -> bool:
+        """True from an input until a reply is final, or while calls are open."""
+        return self._live or bool(self._open)
+
+    def _asked(self, message: Optional[str]) -> bool:
+        return self._live or (message is not None and message == self._ended)
+
     def _inference_until(self, at: datetime) -> None:
         if at > self._mark:
             self._spans.append((self._mark, at, False))
         self._mark = at
 
-    def output(self, at: datetime) -> None:
+    def input(self, at: datetime) -> None:
+        """Something was sent to the model: a notification, a steer, a prompt."""
         at = self._tick(at)
-        if not self._open:
-            self._inference_until(at)
+        if not self._live and not self._open:
+            self._mark = at  # already awaiting the model: the wait began earlier and goes on
+        self._live, self._ended = True, None
 
-    def call_issued(self, at: datetime, call_id: str, timed: bool = True) -> None:
+    def output(self, at: datetime, message: Optional[str] = None, final: bool = False) -> None:
+        at = self._tick(at)
+        if self._open:
+            return
+        if self._asked(message):
+            self._inference_until(at)
+        if final:
+            self._live, self._ended = False, message
+
+    def call_issued(self, at: datetime, call_id: str, timed: bool = True, message: Optional[str] = None) -> None:
         at = self._tick(at)
         if not self._open:
-            self._inference_until(at)
+            if self._asked(message):
+                self._inference_until(at)
             self._batch_start, self._excluded = at, False
         self._open.add(call_id)
         self._excluded = self._excluded or not timed
@@ -153,12 +179,14 @@ class WaitClock:
             if not self._excluded:
                 self._spans.append((self._batch_start, at, True))
             self._mark = at
+            self._live, self._ended = True, None
 
     def abandon(self, at: datetime) -> None:
         """The open calls will never return (an interrupt, a killed process). Their time is nobody's."""
         at = self._tick(at)
         self._open.clear()
         self._mark = at
+        self._live, self._ended = False, None
 
     def waits(self, until: Optional[datetime] = None) -> Waits:
         """The totals so far, rounded down to whole milliseconds. Records keep times to the millisecond,
