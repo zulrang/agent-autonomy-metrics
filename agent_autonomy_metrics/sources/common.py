@@ -9,13 +9,13 @@ import sqlite3
 import sys
 import tempfile
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 from ..config import SqliteOptions
-from ..model import GhPost
+from ..model import GhPost, Waits
 
 WINDOWS_MAX_PATH = 260
 
@@ -89,6 +89,86 @@ def to_utc(value: Any) -> Optional[datetime]:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
     return None
+
+
+# --- turn wait timing (ADR-0046) --------------------------------------------
+
+
+class WaitClock:
+    """Splits one turn's wall-clock time into inference waits and tool waits.
+
+    A source's fold drives it with the turn's events in line order. It does no I/O.
+
+    - Between a turn's start (or a batch's end) and the next model output or tool call, the time
+      is an inference wait.
+    - Tool calls that overlap form one batch. The batch's wall-clock span, from the first call
+      issued to the last result returned, is one tool wait, so overlapping calls count once.
+    - A batch marked `timed=False` (a delegation to a subagent, a question for a person, a result
+      a person held open) adds nothing, because its time is not the tools' time.
+    - An unfinished batch at the end of the turn adds nothing.
+
+    A time earlier than one already seen is moved up to it, so out-of-order lines can never make
+    a span negative.
+    """
+
+    def __init__(self, at: datetime) -> None:
+        self.begin(at)
+
+    def begin(self, at: datetime) -> None:
+        self._begin = self._last = self._mark = at
+        self._open: Set[str] = set()
+        self._batch_start = at
+        self._excluded = False
+        self._spans: List[Tuple[datetime, datetime, bool]] = []  # (start, end, is_tool)
+
+    def _tick(self, at: datetime) -> datetime:
+        self._last = max(self._last, at)
+        return self._last
+
+    def _inference_until(self, at: datetime) -> None:
+        if at > self._mark:
+            self._spans.append((self._mark, at, False))
+        self._mark = at
+
+    def output(self, at: datetime) -> None:
+        at = self._tick(at)
+        if not self._open:
+            self._inference_until(at)
+
+    def call_issued(self, at: datetime, call_id: str, timed: bool = True) -> None:
+        at = self._tick(at)
+        if not self._open:
+            self._inference_until(at)
+            self._batch_start, self._excluded = at, False
+        self._open.add(call_id)
+        self._excluded = self._excluded or not timed
+
+    def call_returned(self, at: datetime, call_id: str, timed: bool = True) -> None:
+        if call_id not in self._open:
+            return
+        at = self._tick(at)
+        self._open.discard(call_id)
+        self._excluded = self._excluded or not timed
+        if not self._open:
+            if not self._excluded:
+                self._spans.append((self._batch_start, at, True))
+            self._mark = at
+
+    def abandon(self, at: datetime) -> None:
+        """The open calls will never return (an interrupt, a killed process). Their time is nobody's."""
+        at = self._tick(at)
+        self._open.clear()
+        self._mark = at
+
+    def waits(self, until: Optional[datetime] = None) -> Waits:
+        """The totals so far. `until` drops anything after it, so a turn whose recorded end
+        falls before its last event still holds its waits."""
+        total = {False: timedelta(0), True: timedelta(0)}
+        for start, end, is_tool in self._spans:
+            end = end if until is None else min(end, until)
+            if end > start:
+                total[is_tool] += end - start
+        return Waits(total[False].total_seconds(), total[True].total_seconds())
 
 
 # --- SQLite -----------------------------------------------------------------

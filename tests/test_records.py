@@ -1,13 +1,14 @@
 import json
 import unittest
+from datetime import timedelta
 
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agent_autonomy_metrics.model import KNOWN_SCHEMA_VERSIONS, SCHEMA_VERSION
+from agent_autonomy_metrics.model import KNOWN_SCHEMA_VERSIONS, SCHEMA_VERSION, Turn, Waits
 from agent_autonomy_metrics.records import UnknownSchemaVersion, decode, encode
 from tests.helpers import FIXTURES
-from tests.strategies import records
+from tests.strategies import BASE, records
 
 
 class RecordCodecTest(unittest.TestCase):
@@ -50,3 +51,25 @@ class SchemaVersionOneTest(unittest.TestCase):
             decode(line)
         line["schema_version"] = 2
         self.assertTrue(any(getattr(e, "text_hash", "") is None for e in decode(line).events))
+
+
+class TurnWaitsTest(unittest.TestCase):
+    """ADR-0046: a turn's waits are non-negative and fit inside the turn."""
+
+    @given(st.integers(0, 3600), st.floats(0, 1, allow_nan=False), st.floats(0, 1, allow_nan=False))
+    def test_waits_that_sum_to_at_most_the_turn_length_are_accepted(self, seconds, inference_share, tool_share):
+        inference = seconds * inference_share * (1 - tool_share)
+        tool = seconds * tool_share
+        turn = Turn(BASE, BASE + timedelta(seconds=seconds), 0, waits=Waits(inference, tool))
+        self.assertLessEqual(turn.waits.inference_seconds + turn.waits.tool_seconds, seconds + 1e-6)
+
+    @given(st.integers(0, 3600), st.floats(1, 100, allow_nan=False))
+    def test_waits_longer_than_the_turn_are_refused(self, seconds, excess):
+        with self.assertRaises(ValueError):
+            Turn(BASE, BASE + timedelta(seconds=seconds), 0, waits=Waits(seconds + excess, 0))
+
+    @given(st.floats(allow_nan=True, allow_infinity=True).filter(lambda v: not (v >= 0 and v != float("inf"))))
+    def test_a_negative_or_non_finite_wait_is_refused(self, value):
+        for waits in ((value, 0), (0, value)):
+            with self.assertRaises(ValueError):
+                Waits(*waits)

@@ -5,6 +5,7 @@ forbids cannot be built, written, or merged.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -214,20 +215,51 @@ Event = Union[Assignment, Intervention, Ask, PermissionRequest]
 
 
 @dataclass(frozen=True)
+class Waits:
+    """Where a turn's wall-clock time went (ADR-0046): waiting on model inference, or on tools to run.
+
+    The rest of the turn is neither: time a human held a tool open, delegated subagent time, and
+    stretches a source can't attribute.
+    """
+
+    inference_seconds: float
+    tool_seconds: float
+
+    def __post_init__(self) -> None:
+        for name in ("inference_seconds", "tool_seconds"):
+            value = getattr(self, name)
+            _require(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value),
+                     f"waits.{name} must be a finite number")
+            _non_negative(value, f"waits.{name}")
+
+
+# Rounding slack when a source's sub-second sums are compared with a turn's length.
+WAITS_TOLERANCE_SECONDS = 1e-6
+
+
+@dataclass(frozen=True)
 class Turn:
-    """One agent turn. Usage is stored when the source reports it per turn (ADR-0026)."""
+    """One agent turn. Usage is stored when the source reports it per turn (ADR-0026).
+
+    `waits` is None when the source cannot time the turn, never zeros (ADR-0046).
+    """
 
     started_at: datetime
     ended_at: datetime
     tool_calls: int
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
+    waits: Optional[Waits] = None
 
     def __post_init__(self) -> None:
         _utc(self.started_at, "turn.started_at")
         _utc(self.ended_at, "turn.ended_at")
         _require(self.ended_at >= self.started_at, "a turn cannot end before it starts")
         _non_negative(self.tool_calls, "turn.tool_calls")
+        if self.waits is not None:
+            waited = self.waits.inference_seconds + self.waits.tool_seconds
+            _require(waited <= (self.ended_at - self.started_at).total_seconds() + WAITS_TOLERANCE_SECONDS,
+                     "a turn cannot wait longer than it lasts")
 
 
 @dataclass(frozen=True)

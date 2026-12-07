@@ -3,7 +3,7 @@ import math
 import sqlite3
 import unittest
 import warnings
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from hypothesis import given
@@ -60,3 +60,140 @@ class OpenReadonlyTest(TempDirTestCase):
             with common.open_sqlite_readonly(db, SqliteOptions(copy_fallback=True)) as conn:
                 conn.execute("SELECT 1").fetchall()
         self.assertTrue(opened[0].closed)
+
+
+T0 = datetime(2026, 11, 20, 9, tzinfo=timezone.utc)
+
+
+def _at(ms):
+    return T0 + timedelta(milliseconds=ms)
+
+
+@st.composite
+def clock_runs(draw, with_abandon=True, all_timed=False, all_returned=False):
+    """A valid run of WaitClock operations: times never go back, only issued calls return."""
+    ops, open_calls, now, next_id = [], [], 0, 0
+    for _ in range(draw(st.integers(0, 25))):
+        now += draw(st.integers(0, 5000))
+        choices = ["output", "issue"] + (["return"] if open_calls else []) + (
+            ["abandon"] if with_abandon and open_calls else [])
+        kind = draw(st.sampled_from(choices))
+        timed = True if all_timed else draw(st.booleans())
+        if kind == "issue":
+            open_calls.append(f"c{next_id}")
+            ops.append(("issue", now, f"c{next_id}", timed))
+            next_id += 1
+        elif kind == "return":
+            call = open_calls.pop(draw(st.integers(0, len(open_calls) - 1)))
+            ops.append(("return", now, call, timed))
+        elif kind == "abandon":
+            open_calls.clear()
+            ops.append(("abandon", now, None, True))
+        else:
+            ops.append(("output", now, None, True))
+    if all_returned:
+        for call in open_calls:
+            now += draw(st.integers(0, 5000))
+            ops.append(("return", now, call, True))
+    return ops
+
+
+def drive(clock, ops, flip=lambda ms: ms):
+    for kind, ms, call, timed in ops:
+        when = _at(flip(ms))
+        if kind == "output":
+            clock.output(when)
+        elif kind == "issue":
+            clock.call_issued(when, call, timed)
+        elif kind == "return":
+            clock.call_returned(when, call, timed)
+        else:
+            clock.abandon(when)
+    return clock
+
+
+def run_clock(ops):
+    return drive(common.WaitClock(_at(0)), ops)
+
+
+def call_spans(ops):
+    issued, spans = {}, []
+    for kind, ms, call, _ in ops:
+        if kind == "issue":
+            issued[call] = ms
+        elif kind == "return":
+            spans.append((issued[call], ms))
+    return spans
+
+
+def union_seconds(spans):
+    """Length of the union of (start, end) millisecond spans."""
+    total, reach = 0, None
+    for start, end in sorted(spans):
+        if reach is None or start > reach:
+            total += end - start
+        elif end > reach:
+            total += end - reach
+        reach = end if reach is None else max(reach, end)
+    return total / 1000
+
+
+class WaitClockTest(unittest.TestCase):
+    """ADR-0046: waits split a turn's wall-clock time and never exceed it."""
+
+    @given(clock_runs())
+    def test_waits_never_exceed_the_turn(self, ops):
+        waits = run_clock(ops).waits()
+        elapsed = (ops[-1][1] if ops else 0) / 1000
+        self.assertGreaterEqual(waits.inference_seconds, 0)
+        self.assertGreaterEqual(waits.tool_seconds, 0)
+        self.assertLessEqual(waits.inference_seconds + waits.tool_seconds, elapsed + 1e-9)
+
+    @given(clock_runs())
+    def test_tool_wait_is_at_most_the_union_of_call_spans(self, ops):
+        self.assertLessEqual(run_clock(ops).waits().tool_seconds, union_seconds(call_spans(ops)) + 1e-9)
+
+    @given(clock_runs(with_abandon=False, all_timed=True, all_returned=True))
+    def test_fully_returned_timed_calls_count_their_union_once(self, ops):
+        self.assertAlmostEqual(union_seconds(call_spans(ops)), run_clock(ops).waits().tool_seconds, places=6)
+
+    @given(clock_runs(with_abandon=False, all_returned=True).map(
+        lambda ops: [(k, ms, c, False if k in ("issue", "return") else t) for k, ms, c, t in ops]))
+    def test_excluded_calls_add_no_tool_wait(self, ops):
+        self.assertEqual(0, run_clock(ops).waits().tool_seconds)
+
+    @given(st.lists(st.integers(0, 5000), max_size=20))
+    def test_a_turn_with_no_calls_waits_on_inference_until_its_last_output(self, gaps):
+        clock, now = common.WaitClock(_at(0)), 0
+        for gap in gaps:
+            now += gap
+            clock.output(_at(now))
+        waits = clock.waits()
+        self.assertEqual(0, waits.tool_seconds)
+        self.assertAlmostEqual(now / 1000, waits.inference_seconds, places=6)
+
+    @given(clock_runs(), st.integers(0, 130000))
+    def test_clipping_at_the_turn_end_keeps_waits_inside_it(self, ops, end_ms):
+        waits = run_clock(ops).waits(until=_at(end_ms))
+        self.assertLessEqual(waits.inference_seconds + waits.tool_seconds, end_ms / 1000 + 1e-9)
+
+    @given(clock_runs())
+    def test_times_before_the_turn_start_never_make_a_negative_wait(self, ops):
+        waits = drive(common.WaitClock(_at(10_000)), ops, flip=lambda ms: 10_000 - ms).waits()
+        self.assertEqual((0, 0), (waits.inference_seconds, waits.tool_seconds))
+
+    def test_overlapping_calls_count_once_and_a_gap_between_batches_is_inference(self):
+        clock = common.WaitClock(_at(0))
+        clock.call_issued(_at(1000), "a")      # 1s inference
+        clock.call_issued(_at(2000), "b")
+        clock.call_returned(_at(4000), "a")
+        clock.call_returned(_at(5000), "b")    # one batch, 1s to 5s
+        clock.output(_at(7000))                # 2s inference
+        waits = clock.waits()
+        self.assertEqual((3.0, 4.0), (waits.inference_seconds, waits.tool_seconds))
+
+    def test_an_unfinished_batch_at_the_end_of_the_turn_adds_nothing(self):
+        clock = common.WaitClock(_at(0))
+        clock.call_issued(_at(1000), "a")
+        waits = clock.waits()
+        self.assertEqual((1.0, 0.0), (waits.inference_seconds, waits.tool_seconds))
