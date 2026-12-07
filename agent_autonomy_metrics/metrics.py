@@ -147,6 +147,9 @@ def load_store(db_path: Path) -> Store:
                 trees[key] = Tree(key, host, source, repo or "unknown", parse_time(started), assignment,
                                   empty=key not in busy_trees)
         tree_of = {k: r[1] for k, r in sessions.items()}
+        # A store merged before schema version 3 has no wait columns; `merge` rebuilds it with them.
+        timed = any(r[1] == "inference_seconds" for r in q("PRAGMA table_info(turns)"))
+        wait_columns = "inference_seconds, tool_seconds" if timed else "NULL, NULL"
         return Store(
             trees=trees,
             sessions=tuple(SessionRow(k, r[1], parse_time(r[5]), r[7], r[4] or "unknown", r[8], r[9], r[10], r[11])
@@ -157,7 +160,7 @@ def load_store(db_path: Path) -> Store:
                 "SELECT session_key, at, kind, subkind, responder, text_hash, resolved_at FROM events "
                 "ORDER BY at, session_key, seq")),
             turns=tuple(TurnRow(tree_of[r[0]], parse_time(r[1]), parse_time(r[2]), r[3], r[4], r[5]) for r in q(
-                "SELECT session_key, started_at, ended_at, tool_calls, inference_seconds, tool_seconds "
+                f"SELECT session_key, started_at, ended_at, tool_calls, {wait_columns} "
                 "FROM turns ORDER BY started_at")),
             findings=tuple(FindingRow(r[0], r[1], parse_time(r[2]), r[3], r[4], _t(r[5])) for r in q(
                 "SELECT p.repository, p.host_label, f.created_at, f.severity, f.outcome, f.fixed_at "
