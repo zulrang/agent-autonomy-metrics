@@ -1,4 +1,4 @@
-"""The ten v1 report items (ADR-0027) and stop reasons (ADR-0045), computed from the merged store.
+"""The ten v1 report items (ADR-0027), stop reasons (ADR-0045) and turn waits (ADR-0046), computed from the merged store.
 
 Loading reads the SQLite store once into plain rows. Everything after that
 is pure: each item is a function from rows to `MetricRow`s, bucketed by week
@@ -83,6 +83,8 @@ class TurnRow:
     started_at: datetime
     ended_at: datetime
     tool_calls: int
+    inference_seconds: Optional[float] = None  # None: the source could not time the turn (ADR-0046)
+    tool_seconds: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -154,8 +156,9 @@ def load_store(db_path: Path) -> Store:
             events=tuple(EventRow(tree_of[r[0]], parse_time(r[1]), r[2], r[3], r[4], r[5], _t(r[6])) for r in q(
                 "SELECT session_key, at, kind, subkind, responder, text_hash, resolved_at FROM events "
                 "ORDER BY at, session_key, seq")),
-            turns=tuple(TurnRow(tree_of[r[0]], parse_time(r[1]), parse_time(r[2]), r[3]) for r in q(
-                "SELECT session_key, started_at, ended_at, tool_calls FROM turns ORDER BY started_at")),
+            turns=tuple(TurnRow(tree_of[r[0]], parse_time(r[1]), parse_time(r[2]), r[3], r[4], r[5]) for r in q(
+                "SELECT session_key, started_at, ended_at, tool_calls, inference_seconds, tool_seconds "
+                "FROM turns ORDER BY started_at")),
             findings=tuple(FindingRow(r[0], r[1], parse_time(r[2]), r[3], r[4], _t(r[5])) for r in q(
                 "SELECT p.repository, p.host_label, f.created_at, f.severity, f.outcome, f.fixed_at "
                 "FROM findings f JOIN prs p USING (pr_key)")),
@@ -620,6 +623,27 @@ def stop_reasons(store: Store, window: Window) -> List[MetricRow]:
     return _emit(11, buckets)
 
 
+# --- item 12: inference and tool waits (ADR-0046) ------------------------------------
+
+
+def inference_and_tool_waits(store: Store, window: Window) -> List[MetricRow]:
+    """Turns by their start week, split by the turn's tree root. `timed_turns` counts the turns a source
+    could time; the seconds and the share come from those alone."""
+    items = [(store.trees[t.tree_key], week_of(t.started_at.date()), t) for t in store.turns
+             if window.contains(t.started_at) and t.tree_key in store.trees]
+    buckets = {}
+    for bucket, turns in _grouped(items).items():
+        timed = [t for t in turns if t.inference_seconds is not None and t.tool_seconds is not None]
+        inference = sum(t.inference_seconds for t in timed)
+        tool = sum(t.tool_seconds for t in timed)
+        buckets[bucket] = {
+            "turns": float(len(turns)), "timed_turns": float(len(timed)),
+            "inference_seconds": inference, "tool_seconds": tool,
+            "inference_share": inference / (inference + tool) if inference + tool > 0 else None,
+        }
+    return _emit(12, buckets)
+
+
 # --- all items -----------------------------------------------------------------------
 
 
@@ -646,6 +670,7 @@ def build_report(store: Store, config: Config, end: date, days: int = 30) -> Rep
         lambda: cost_and_tokens(store, window),
         lambda: errors_and_end_reasons(store, window),
         lambda: stop_reasons(store, window),
+        lambda: inference_and_tool_waits(store, window),
     ]
     rows = [row for item in items for row in item()]
     recurring, repeats = recurring_decisions(store, window)

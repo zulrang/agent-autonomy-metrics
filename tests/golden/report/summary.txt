@@ -10,3 +10,4 @@ coverage: 32%
  8. Human share of PR comments: 0.50 share (upper bound) (latest week)
  9. Cost and tokens per Session tree: 0.01 USD per tree (latest week)
 10. Errors and end reasons: 1 errors (latest week)
+12. Inference and tool waits: 0.87 inference share (latest week)

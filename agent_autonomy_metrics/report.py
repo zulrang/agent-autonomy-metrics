@@ -49,6 +49,9 @@ ITEMS: Tuple[Item, ...] = (
     # Shown only when labels exist: stop reasons come from the opt-in `label` command (ADR-0045).
     Item(11, "Why Session trees stop", "Why did human-assigned Session trees stop? Each session's own model "
          "labeled its stop; n is the number of labeled trees.", "labeled", "trees labeled"),
+    Item(12, "Inference and tool waits", "How much of the agents' working time is spent waiting on model inference "
+         "rather than on tools? Only turns a source could time count in the share.", "inference_share",
+         "inference share"),
 )
 OPTIONAL_ITEMS = (11,)
 
