@@ -40,6 +40,7 @@ from .common import (
     open_sqlite_readonly,
     pr_refs_in,
     select_rows,
+    WaitClock,
     table_exists,
     to_utc,
 )
@@ -48,6 +49,10 @@ SUBAGENT_SOURCE = "subagent"
 COMPRESSION_END = "compression"
 DEFERRED_TOOL = "tool_call"
 CLARIFY_TOOL = "clarify"
+DELEGATE_TOOL = "delegate_task"
+# Calls whose time is not the tools' time (ADR-0046): a delegate's work is in its own Session,
+# and a clarifying question waits on a person.
+UNTIMED_TOOLS = frozenset({DELEGATE_TOOL, CLARIFY_TOOL})
 TERMINAL_TOOLS = ("terminal",)
 CHUNK = 400
 
@@ -283,6 +288,7 @@ class _Fold:
     turn_start: Optional[datetime] = None
     turn_last: Optional[datetime] = None
     turn_tools: int = 0
+    clock: Optional[WaitClock] = None
     last_text: Optional[str] = None
     last_text_at: Optional[datetime] = None
     pending_plain_asks: List[int] = field(default_factory=list)  # indices into `events`
@@ -296,11 +302,14 @@ class _Fold:
     def start_turn(self, at: datetime) -> None:
         self.end_turn()
         self.turn_start, self.turn_last, self.turn_tools = at, at, 0
+        self.clock = WaitClock(at)
 
     def end_turn(self) -> None:
         if self.turn_start is not None and self.turn_last is not None:
-            self.turns.append(Turn(self.turn_start, max(self.turn_last, self.turn_start), self.turn_tools))
-        self.turn_start, self.turn_last = None, None
+            ended = max(self.turn_last, self.turn_start)
+            waits = self.clock.waits(until=ended) if self.clock is not None else None
+            self.turns.append(Turn(self.turn_start, ended, self.turn_tools, waits=waits))
+        self.turn_start, self.turn_last, self.clock = None, None, None
 
     def touch(self, at: datetime) -> None:
         if self.turn_start is not None:
@@ -337,6 +346,8 @@ class _Fold:
         if is_interrupt(m.role, m.content, m.metadata):
             self.events.append(Intervention(m.at, InterventionKind.INTERRUPT, Responder.UNKNOWN))
             self.touch(m.at)
+            if m.role != "tool" and self.clock is not None:  # an interrupted tool still returns its result
+                self.clock.abandon(m.at)
             if m.role == "user":
                 return
         if m.role == "user":
@@ -391,9 +402,13 @@ class _Fold:
             if not calls:
                 continue
             self.pending[call_id] = _Call(m.at, calls)
+            if self.clock is not None:
+                self.clock.call_issued(m.at, call_id, timed=not any(n in UNTIMED_TOOLS for n, _ in calls))
             clarify = next((args for name, args in calls if name == CLARIFY_TOOL), None)
             if clarify is not None:
                 self.open_asks[call_id] = (m.at, structured_ask_text(clarify_questions(clarify)))
+        if not m.tool_calls and self.clock is not None:
+            self.clock.output(m.at)
         if m.tool_calls:
             self.last_text = None
         elif m.content.strip():
@@ -408,12 +423,15 @@ class _Fold:
         name = name or "unknown"
         result = _as_dict(m.content)
         output = result.get("output") if isinstance(result.get("output"), str) else m.content
+        found = permission_from(m.content)
+        if self.clock is not None:
+            # A person at an approval prompt held the call open, so its span mixes in their time (ADR-0046).
+            self.clock.call_returned(m.at, m.tool_call_id, timed=not (found and found[1] is Responder.HUMAN))
         if m.tool_call_id in self.open_asks or name == CLARIFY_TOOL:
             self.clarify_result(m, result)
             return
         self.touch(m.at)
         self.turn_tools += 1
-        found = permission_from(m.content)
         if found is not None:
             self.events.append(PermissionRequest(call.at if call else m.at, name, found[0], found[1], m.at))
         if call is not None:
