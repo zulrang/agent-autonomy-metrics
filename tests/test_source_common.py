@@ -192,6 +192,25 @@ class WaitClockTest(unittest.TestCase):
         waits = clock.waits()
         self.assertEqual((3.0, 4.0), (waits.inference_seconds, waits.tool_seconds))
 
+    @given(st.lists(st.tuples(st.sampled_from(["output", "issue", "return"]), st.integers(0, 3_000_000)),
+                    max_size=20))
+    def test_waits_still_fit_the_turn_after_its_times_are_cut_to_the_millisecond(self, steps):
+        """Records keep times to the millisecond, but sources read microseconds (Hermes)."""
+        from agent_autonomy_metrics.model import Turn, format_time, parse_time
+        clock, now, open_calls = common.WaitClock(_at(0)), 0, []
+        for kind, gap in steps:
+            now += gap
+            when = T0 + timedelta(microseconds=now)
+            if kind == "issue":
+                open_calls.append(f"c{len(open_calls)}")
+                clock.call_issued(when, open_calls[-1])
+            elif kind == "return" and open_calls:
+                clock.call_returned(when, open_calls.pop())
+            else:
+                clock.output(when)
+        end = T0 + timedelta(microseconds=now)
+        Turn(parse_time(format_time(T0)), parse_time(format_time(end)), 0, waits=clock.waits(until=end))
+
     def test_an_unfinished_batch_at_the_end_of_the_turn_adds_nothing(self):
         clock = common.WaitClock(_at(0))
         clock.call_issued(_at(1000), "a")

@@ -161,14 +161,17 @@ class WaitClock:
         self._mark = at
 
     def waits(self, until: Optional[datetime] = None) -> Waits:
-        """The totals so far. `until` drops anything after it, so a turn whose recorded end
-        falls before its last event still holds its waits."""
+        """The totals so far, rounded down to whole milliseconds. Records keep times to the millisecond,
+        and rounding each total down keeps their sum inside the turn however its ends are cut.
+        `until` drops anything after it, so a turn whose recorded end falls before its last event
+        still holds its waits."""
         total = {False: timedelta(0), True: timedelta(0)}
         for start, end, is_tool in self._spans:
             end = end if until is None else min(end, until)
             if end > start:
                 total[is_tool] += end - start
-        return Waits(total[False].total_seconds(), total[True].total_seconds())
+        millisecond = timedelta(milliseconds=1)
+        return Waits((total[False] // millisecond) / 1000, (total[True] // millisecond) / 1000)
 
 
 # --- SQLite -----------------------------------------------------------------
